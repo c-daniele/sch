@@ -75,6 +75,10 @@ Architecture decisions are recorded in [`.backlog/decisions/`](../decisions/) (`
 3. **Team features** — shared workspace registries across teams, multi-user onboarding, centralized image and audit management.
 4. **Future extensions** — `llms.txt` for the repository, MCP server exposing SCH state, runtime module decomposition if maintenance burden requires it.
 
+## Glossary
+
+- **`s3` workspace backend** (`--storage s3`): SCH keeps the working copy on the microVM's local disk and saves checkpoints to an S3 bucket. A new microVM restores the workspace from those objects. The bucket is not mounted as a filesystem. See [workspace storage backends](../../docs/workspaces.md#workspace-storage-backends).
+
 ## Conventions this plan relies on
 
 - Workflow: [AGENTS.md](../../AGENTS.md) (orient → plan → explore → implement → verify → journal + ADR + update this file).
