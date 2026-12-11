@@ -229,13 +229,13 @@ OAuth-token-refresh-in-headless failure (anthropics/claude-code#28827): a
 All Claude Code model aliases are pinned to Bedrock inference profiles
 (with `_NAME` display labels for the `/model` picker):
 
-| `/model` entry     | alias env                        | inference profile                              |
-| ------------------ | -------------------------------- | ---------------------------------------------- |
-| Fable 5 (Global)   | `ANTHROPIC_DEFAULT_FABLE_MODEL`  | `global.anthropic.claude-fable-5`              |
-| Opus 5.5 (EU)      | `ANTHROPIC_DEFAULT_OPUS_MODEL`   | `eu.anthropic.claude-opus-5-5`                 |
-| Sonnet 5 (Global)  | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `global.anthropic.claude-sonnet-5`             |
-| Haiku 4.5 (EU)     | `ANTHROPIC_DEFAULT_HAIKU_MODEL`  | `eu.anthropic.claude-haiku-4-5-20251001-v1:0`  |
-| Opus 5.5 (Global)  | `ANTHROPIC_CUSTOM_MODEL_OPTION`  | `global.anthropic.claude-opus-5-5`             |
+| `/model` entry      | alias env                        | inference profile                             |
+| ------------------- | -------------------------------- | --------------------------------------------- |
+| Fable 5.1 (Global)  | `ANTHROPIC_DEFAULT_FABLE_MODEL`  | `global.anthropic.claude-fable-5-1`           |
+| Opus 5.5 (EU)       | `ANTHROPIC_DEFAULT_OPUS_MODEL`   | `eu.anthropic.claude-opus-5-5`                |
+| Sonnet 5.5 (Global) | `ANTHROPIC_DEFAULT_SONNET_MODEL` | `global.anthropic.claude-sonnet-5-5`          |
+| Haiku 4.5 (EU)      | `ANTHROPIC_DEFAULT_HAIKU_MODEL`  | `eu.anthropic.claude-haiku-4-5-20251001-v1:0` |
+| Opus 5.5 (Global)   | `ANTHROPIC_CUSTOM_MODEL_OPTION`  | `global.anthropic.claude-opus-5-5`            |
 
 Any other profile in the account can be selected with
 `/model <inference-profile-id>` (on Bedrock the string is passed through

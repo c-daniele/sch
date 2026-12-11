@@ -33,12 +33,12 @@ NODE = shutil.which("node")
 
 EXPECTED = {
     "CLAUDE_CODE_USE_BEDROCK": "1",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL": "global.anthropic.claude-fable-5",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": "Fable 5 (Global)",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "global.anthropic.claude-fable-5-1",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": "Fable 5.1 (Global)",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "eu.anthropic.claude-opus-5-5",
     "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME": "Opus 5.5 (EU)",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "global.anthropic.claude-sonnet-5",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": "Sonnet 5 (Global)",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "global.anthropic.claude-sonnet-5-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": "Sonnet 5.5 (Global)",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME": "Haiku 4.5 (EU)",
     "ANTHROPIC_CUSTOM_MODEL_OPTION": "global.anthropic.claude-opus-5-5",
@@ -216,7 +216,6 @@ class PinCheckTests(unittest.TestCase):
         proc = self.run_check(IMAGE_PINS)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         # Newer models above the Bedrock alias target are notes, not failures.
-        self.assertIn("note: newer Sonnet 5.5 is known", proc.stdout)
         self.assertIn("note: newer Opus 6 is known", proc.stdout)
 
     def test_pin_older_than_the_bedrock_target_fails(self):
@@ -243,6 +242,7 @@ class PinCheckTests(unittest.TestCase):
         proc = self.run_check({**IMAGE_PINS,
                                "ANTHROPIC_DEFAULT_SONNET_MODEL": "global.anthropic.claude-sonnet-4-5-20250929-v1:0"})
         self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("note: newer Sonnet 5.5 is known", proc.stdout)
 
     def test_alias_without_bedrock_entry_uses_the_default(self):
         cat = catalog()
