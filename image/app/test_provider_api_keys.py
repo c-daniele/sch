@@ -141,12 +141,12 @@ class ProviderKeyBridgeTests(unittest.TestCase):
             "SCH_HARNESS_WAIT": "0",
             # Image ENV the branch has to override rather than default.
             "CLAUDE_CODE_USE_BEDROCK": "1",
-            "ANTHROPIC_DEFAULT_FABLE_MODEL": "global.anthropic.claude-fable-5",
-            "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": "Fable 5 (Global)",
+            "ANTHROPIC_DEFAULT_FABLE_MODEL": "global.anthropic.claude-fable-5-1",
+            "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": "Fable 5.1 (Global)",
             "ANTHROPIC_DEFAULT_OPUS_MODEL": "eu.anthropic.claude-opus-5-5",
             "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME": "Opus 5.5 (EU)",
-            "ANTHROPIC_DEFAULT_SONNET_MODEL": "global.anthropic.claude-sonnet-5",
-            "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": "Sonnet 5 (Global)",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL": "global.anthropic.claude-sonnet-5-5",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": "Sonnet 5.5 (Global)",
             "ANTHROPIC_DEFAULT_HAIKU_MODEL": "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
             "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME": "Haiku 4.5 (EU)",
             "ANTHROPIC_CUSTOM_MODEL_OPTION": "global.anthropic.claude-opus-5-5",
@@ -284,7 +284,7 @@ class ProviderKeyBridgeTests(unittest.TestCase):
             "KILO_API_KEY": "kilo-key",
         })
         self.assertEqual(env["CLAUDE_CODE_USE_BEDROCK"], "1")
-        self.assertEqual(env["ANTHROPIC_DEFAULT_SONNET_MODEL"], "global.anthropic.claude-sonnet-5")
+        self.assertEqual(env["ANTHROPIC_DEFAULT_SONNET_MODEL"], "global.anthropic.claude-sonnet-5-5")
         self.assertEqual(env["ANTHROPIC_CUSTOM_MODEL_OPTION"], "global.anthropic.claude-opus-5-5")
         self.assertNotIn("ANTHROPIC_API_KEY", env)
         for name in GATEWAY_KEYS:
@@ -342,7 +342,7 @@ class ProviderKeyBridgeTests(unittest.TestCase):
         # account).
         self.assertEqual(env["CLAUDE_CODE_USE_BEDROCK"], "1")
         self.assertEqual(
-            env["ANTHROPIC_DEFAULT_SONNET_MODEL"], "global.anthropic.claude-sonnet-5"
+            env["ANTHROPIC_DEFAULT_SONNET_MODEL"], "global.anthropic.claude-sonnet-5-5"
         )
         self.assertNotIn("ANTHROPIC_API_KEY", env)
 
