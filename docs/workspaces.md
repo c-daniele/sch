@@ -99,8 +99,8 @@ Run it on your stack (below) before you rely on the boundary.
 
   ```text
   region      : eu-west-1
-  runtime ARN : arn:aws:bedrock-agentcore:eu-west-1:<account-id>:runtime/sch_dev_o_044f48490641a561-t1bfqJ9GaA
-  isolation   : on (owner prefix o.044f48490641a561, access role arn:aws:iam::<account-id>:role/sch-dev-o-044f48490641a561-access)
+  runtime ARN : arn:aws:bedrock-agentcore:eu-west-1:<account-id>:runtime/sch_dev_o_<owner-key-a>-<runtime-suffix>
+  isolation   : on (owner prefix o.<owner-key-a>, access role arn:aws:iam::<account-id>:role/sch-dev-o-<owner-key-a>-access)
   ```
 - Every SCH user, the operator included, must be listed: the shared runtime
   refuses every caller, and local index mode (no registry URL) does not work
@@ -136,18 +136,19 @@ credentials, their own access role or A's access role, and that A's agent
 cannot read B's owner tree, the registry table, B's plane parameter or B's
 runtime configuration; A's and B's own workflow (`sch task`, `status`, `list`,
 `list --remote-check`, the dashboard data path) must keep working. It deletes
-its test workspaces at the end and masks account IDs in its output
+its test workspaces at the end. Its report identifies callers by label and omits
+deployment identifiers and raw command errors
 (`--help` for the options). The other `bin/verify-*.sh` scripts run on an
 isolated stack as a listed user; the Telegram checks print `SKIP` there unless
 `TELEGRAM_PRINCIPAL` is exported, and then they must run as that principal.
 
-Trimmed output of the run that verified the feature (2026-09-29, profiles
-`alice` and `bob` listed, `carol` not):
+Selected checks from the 2026-09-29 run, shown in the current report format
+with example profiles `alice` and `bob` listed and `carol` unlisted:
 
 ```text
 $ bin/verify-isolation.sh --profile-a alice --profile-b bob --profile-c carol
 == 1. unlisted caller ==
-PASS: C is refused by the registry with the entry to add: add user:carol to ISOLATED_PRINCIPALS
+PASS: C is refused by the registry with guidance for an unlisted principal
 == 3. joining A's session with its runtime ARN and session ID ==
 PASS: A invokes its own session (positive control)
 PASS: B invokes A's session: denied

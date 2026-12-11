@@ -30,8 +30,8 @@
 # (AccessDenied, not authorized, explicit deny, Forbidden); any other error
 # is a FAIL, and every denied read has a positive control proving the object
 # exists. The script changes nothing apart from its own test workspaces,
-# which it deletes at the end (--keep leaves them). Twelve-digit numbers
-# (account IDs) are masked in all output.
+# which it deletes at the end (--keep leaves them). The report uses labels
+# A–D; raw AWS/CLI responses and deployment identifiers stay out of it.
 #
 # Requirements: aws CLI v2, python3, the `agentcore` CLI (step 5), and for
 # each listed profile the caller permissions of docs/getting-started.md
@@ -72,14 +72,14 @@ while [ $# -gt 0 ]; do
             ;;
         --keep) KEEP=1; shift ;;
         --help|-h) usage; exit 0 ;;
-        *) echo "unknown argument '$1' (see --help)" >&2; exit 2 ;;
+        *) echo "unknown argument (see --help)" >&2; exit 2 ;;
     esac
 done
 [ -n "${PROFILE_A}" ] && [ -n "${PROFILE_B}" ] && [ -n "${PROFILE_C}" ] \
-    || { echo "usage: $0 --profile-a <A> --profile-b <B> --profile-c <C> [--profile-sso <D>] (see --help)" >&2; exit 2; }
+    || { echo "usage: ${0##*/} --profile-a <A> --profile-b <B> --profile-c <C> [--profile-sso <D>] (see --help)" >&2; exit 2; }
 case "${HARNESS}" in
     opencode|claude|pi) ;;
-    *) echo "invalid harness '${HARNESS}' (expected: opencode|claude|pi)" >&2; exit 2 ;;
+    *) echo "invalid harness (expected: opencode|claude|pi)" >&2; exit 2 ;;
 esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -91,7 +91,8 @@ PROJECT="${SCH_PROJECT:-sch}"
 ENVIRONMENT="${SCH_ENV:-dev}"
 STACK="${PROJECT}-${ENVIRONMENT}-runtime"
 WS="iso-verify-$(date +%s)"
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sch-verify-isolation.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sch-verify-isolation.XXXXXX" 2>/dev/null)" \
+    || { echo "cannot create the temporary verification directory" >&2; exit 1; }
 
 PASS=0
 FAIL=0
@@ -155,18 +156,18 @@ expect_denied() {
     elif is_denial "${out}"; then
         ok "${what}: denied"
     else
-        bad "${what}: failed without an authorization error: $(printf '%s' "${out}" | tail -n 1)"
+        bad "${what}: failed without an authorization error (exit ${rc})"
     fi
 }
 
 expect_allowed() { # <label> <principal|-> <command...>
-    local what="$1" who="$2" out rc=0
+    local what="$1" who="$2" rc=0
     shift 2
-    out="$(run_as_label "${who}" "$@" 2>&1)" || rc=$?
+    run_as_label "${who}" "$@" >/dev/null 2>&1 || rc=$?
     if [ "${rc}" -eq 0 ]; then
         ok "${what}"
     else
-        bad "${what}: $(printf '%s' "${out}" | tail -n 1)"
+        bad "${what}: command failed (exit ${rc})"
     fi
 }
 
@@ -185,11 +186,11 @@ wait_terminal() { # <principal> -> final state on stdout
         raw="$(as_principal "${who}" "${SCH}" status "${WS}" --json 2>/dev/null)" || true
         state="$(json_field "${raw}" state)"
         case "${state}" in
-            succeeded|failed|timed-out|interrupted) break ;;
+            succeeded|failed|timed-out|interrupted) printf '%s\n' "${state}"; return ;;
         esac
         sleep 5
     done
-    printf '%s\n' "${state}"
+    echo "unknown"
 }
 
 invoke_info() { # <principal> <runtime-arn> <session-id> <payload-json>
@@ -216,7 +217,7 @@ remote_expect_denied() { # <label> <command>
     elif is_denial "${out}"; then
         ok "agent of A, $1: denied"
     else
-        bad "agent of A, $1: failed without an authorization error: $(printf '%s' "${out}" | grep -v '^rc=' | tail -n 1)"
+        bad "agent of A, $1: failed without an authorization error"
     fi
 }
 
@@ -248,7 +249,7 @@ main() {
 
     echo "############################################"
     echo "# per-principal isolation: live check"
-    echo "# stack ${STACK} (${REGION}), workspace ${WS}, harness ${HARNESS}"
+    echo "# workspace ${WS}, harness ${HARNESS}"
     echo "############################################"
 
     # --- 0. preflight -------------------------------------------------------
@@ -256,20 +257,20 @@ main() {
     command -v aws >/dev/null 2>&1 || { bad "aws CLI not found"; return 1; }
     command -v python3 >/dev/null 2>&1 || { bad "python3 not found"; return 1; }
     [ "$(stack_output a IsolationStatus)" = "true" ] \
-        || { bad "stack ${STACK} does not report IsolationStatus=true (deploy with ISOLATED_PRINCIPALS first)"; return 1; }
+        || { bad "stack does not report IsolationStatus=true (deploy with ISOLATED_PRINCIPALS first)"; return 1; }
     ok "stack reports IsolationStatus=true"
     [ -n "${REGISTRY_URL}" ] || { bad "no registry URL (set --registry-url or SCH_WORKSPACE_REGISTRY_URL)"; return 1; }
     BUCKET="$(stack_output a CheckpointBucketName)"
     TABLE="$(stack_output a WorkspaceRegistryTableName)"
     SHARED_ARN="$(stack_output a RuntimeArn)"
     [ -n "${BUCKET}" ] && [ -n "${TABLE}" ] && [ -n "${SHARED_ARN}" ] \
-        || { bad "cannot read the checkpoint bucket, registry table or shared runtime from ${STACK}"; return 1; }
+        || { bad "cannot read the checkpoint bucket, registry table or shared runtime from the stack"; return 1; }
 
     local ids="" label id
     for label in a b c ${PROFILE_D:+d}; do
         id="$(as_principal "${label}" aws sts get-caller-identity --query UserId --output text 2>/dev/null)" \
             || { bad "profile ${label}: sts get-caller-identity failed"; return 1; }
-        echo "   principal ${label}: $(as_principal "${label}" aws sts get-caller-identity --query Arn --output text 2>/dev/null)"
+        [ -n "${id}" ] && [ "${id}" != "None" ] || { bad "profile ${label}: missing caller identity"; return 1; }
         ids="${ids}${id}"$'\n'
     done
     if [ "$(printf '%s' "${ids}" | sort -u | grep -c .)" -eq "$(printf '%s' "${ids}" | grep -c .)" ]; then
@@ -279,17 +280,17 @@ main() {
         return 1
     fi
 
-    out="$(as_principal a python3 "${SUPPORT}" probe)" || { bad "A: registry probe failed (is A listed?)"; return 1; }
+    out="$(as_principal a python3 "${SUPPORT}" probe 2>/dev/null)" || { bad "A: registry probe failed (is A listed?)"; return 1; }
     PREFIX_A="$(json_field "${out}" plane.ownerPrefix)"
     ACCESS_A="$(json_field "${out}" plane.accessRoleArn)"
     [ "$(json_field "${out}" isolation)" = "true" ] || { bad "A: the registry does not report isolation"; return 1; }
-    out="$(as_principal b python3 "${SUPPORT}" probe)" || { bad "B: registry probe failed (is B listed?)"; return 1; }
+    out="$(as_principal b python3 "${SUPPORT}" probe 2>/dev/null)" || { bad "B: registry probe failed (is B listed?)"; return 1; }
     PREFIX_B="$(json_field "${out}" plane.ownerPrefix)"
     PLANE_ARN_B="$(json_field "${out}" plane.runtimeArn)"
     ACCESS_B="$(json_field "${out}" plane.accessRoleArn)"
     [ "$(json_field "${out}" isolation)" = "true" ] || { bad "B: the registry does not report isolation"; return 1; }
     if [ -n "${PREFIX_A}" ] && [ -n "${PREFIX_B}" ] && [ "${PREFIX_A}" != "${PREFIX_B}" ]; then
-        ok "A and B have distinct planes (${PREFIX_A}, ${PREFIX_B})"
+        ok "A and B have distinct planes"
     else
         bad "A and B do not have distinct planes"
         return 1
@@ -301,9 +302,9 @@ main() {
     out="$(as_principal c python3 "${SUPPORT}" probe 2>&1)" || rc=$?
     if [ "${rc}" -eq 4 ] && printf '%s' "${out}" | grep -q 'is not an isolated principal' \
         && printf '%s' "${out}" | grep -Eq 'add (user|sso|role):[^ ]+ to ISOLATED_PRINCIPALS|only IAM users'; then
-        ok "C is refused by the registry with the entry to add: $(printf '%s' "${out}" | grep -o 'add [^ ]* to ISOLATED_PRINCIPALS' | head -n 1)"
+        ok "C is refused by the registry with guidance for an unlisted principal"
     else
-        bad "C was not refused as an unlisted principal (exit ${rc}): $(printf '%s' "${out}" | tail -n 1)"
+        bad "C was not refused as an unlisted principal with the expected guidance (exit ${rc})"
     fi
 
     # --- 2. own workflow ----------------------------------------------------
@@ -313,10 +314,10 @@ main() {
         # workspace may exist; main itself runs in the pipeline subshell.
         : >"${TMP_DIR}/created-${label}"
         if as_principal "${label}" "${SCH}" task "${WS}" --harness "${HARNESS}" \
-            "Reply exactly: isolation check ${label}" >/dev/null 2>"${TMP_DIR}/task-${label}.err"; then
+            "Reply exactly: isolation check ${label}" >/dev/null 2>&1; then
             ok "${label}: sch task submitted"
         else
-            bad "${label}: sch task failed: $(tail -n 1 "${TMP_DIR}/task-${label}.err")"
+            bad "${label}: sch task failed (exit $?)"
         fi
     done
     for label in a b; do
@@ -340,14 +341,14 @@ raise SystemExit(0 if rows and rows[0].get("taskState") == "succeeded" else 1)' 
         fi
     done
 
-    out="$(as_principal a python3 "${SUPPORT}" workspace "${WS}")" || { bad "A: cannot resolve ${WS}"; return 1; }
+    out="$(as_principal a python3 "${SUPPORT}" workspace "${WS}" 2>/dev/null)" || { bad "A: cannot resolve ${WS}"; return 1; }
     ARN_A="$(json_field "${out}" runtimeArn)"
     SID_A="$(json_field "${out}" sessionId)"
     IDENT_A="$(json_field "${out}" runtimeWorkspace)"
     EPOCH_A="$(json_field "${out}" sessionEpoch)"
     STORAGE_A="$(json_field "${out}" storage)"
     key_a="$(json_field "${out}" checkpointPrefix)task-status.json"
-    out="$(as_principal b python3 "${SUPPORT}" workspace "${WS}")" || { bad "B: cannot resolve ${WS}"; return 1; }
+    out="$(as_principal b python3 "${SUPPORT}" workspace "${WS}" 2>/dev/null)" || { bad "B: cannot resolve ${WS}"; return 1; }
     SID_B="$(json_field "${out}" sessionId)"
     IDENT_B="$(json_field "${out}" runtimeWorkspace)"
     key_b="$(json_field "${out}" checkpointPrefix)task-status.json"
@@ -379,7 +380,7 @@ raise SystemExit(0 if rows and rows[0].get("taskState") == "succeeded" else 1)' 
         if is_denial "${out}"; then
             ok "B opens a command on A's session (agentcore exec): denied"
         else
-            bad "B opens a command on A's session (agentcore exec): no authorization error: $(printf '%s' "${out}" | tail -n 1)"
+            bad "B opens a command on A's session (agentcore exec): no authorization error"
         fi
     fi
     if [ -n "${PROFILE_D}" ]; then
@@ -416,11 +417,10 @@ raise SystemExit(0 if rows and rows[0].get("taskState") == "succeeded" else 1)' 
         if printf '%s' "${out}" | grep -q '^rc=0$'; then
             ok "agent of A reads its own task status (positive control)"
         else
-            bad "agent of A cannot read its own task status: $(printf '%s' "${out}" | grep -v '^rc=' | tail -n 1)"
+            bad "agent of A cannot read its own task status"
         fi
-        out="$(as_principal b python3 "${SUPPORT}" owner-exec -- aws s3api head-object --bucket "${BUCKET}" --key "${key_b}" --region "${REGION}" 2>&1)" \
-            && ok "B's task status exists (positive control for the next check)" \
-            || bad "B's task status is not readable by B: $(printf '%s' "${out}" | tail -n 1)"
+        expect_allowed "B's task status exists (positive control for the next check)" b \
+            python3 "${SUPPORT}" owner-exec -- aws s3api head-object --bucket "${BUCKET}" --key "${key_b}" --region "${REGION}"
         remote_expect_denied "read B's task status" \
             "aws s3api head-object --bucket ${BUCKET} --key ${key_b} --region ${REGION}"
         remote_expect_denied "list B's owner tree" \
