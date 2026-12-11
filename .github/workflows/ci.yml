@@ -27,8 +27,8 @@ jobs:
         # runtime (infra/agent_runtime.yaml). Keep both green.
         python: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: Install the CLI package with the dev extra
@@ -50,13 +50,13 @@ jobs:
       matrix:
         node: ["20", "22"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: tunnel/package-lock.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           # mirror-reconnect.test.js drives image/app/fs_sync_worker.py, the
           # image-side worker: same interpreter as the image.
@@ -72,8 +72,8 @@ jobs:
     name: Documentation and hygiene checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Links, spec structure, account IDs, personal paths, language
@@ -94,11 +94,11 @@ jobs:
       # integration" before scanning anything (seen on the first Dependabot PRs).
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Full history so the scan covers every commit in the push/PR range.
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
@@ -106,3 +106,12 @@ jobs:
           # PR comments would need write access, which Dependabot-triggered
           # runs never have.
           GITLEAKS_ENABLE_COMMENTS: "false"
+      - name: Scan the tunnel lockfile history
+        # The built-in Gitleaks path rules skip package-lock.json. Pass each
+        # distinct committed version as content, including versions later removed.
+        shell: bash
+        run: |
+          git rev-list --objects --full-history HEAD -- tunnel/package-lock.json |
+            awk '$2 == "tunnel/package-lock.json" { print $1 }' |
+            git cat-file --batch |
+            gitleaks stdin --config .gitleaks.toml --redact
