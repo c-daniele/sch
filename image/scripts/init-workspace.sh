@@ -280,15 +280,14 @@ EOF
     fi
 elif [ "${HARNESS}" = "pi" ]; then
     # --- add-pi-harness (design D4/D8): per-file idempotent seeding -----------
-    # Pi has no agent files and no MCP, so the whole SCH contract lives in four
-    # artifacts under PI_CONFIG_DIR. Seeding is PER FILE and never overwrites:
+    # Seed the Pi settings, brief, roles and extension under PI_CONFIG_DIR.
+    # Seeding is PER FILE and never overwrites operator changes:
     # an operator edit survives every boot, and deleting a file re-seeds the
     # current image version at the next boot (same contract as the opencode
     # agents and the claude templates).
     #
-    # settings.json is the mandatory one: Pi's own `--provider` default is
-    # `google`, so without this seed the TUI would start on a provider with no
-    # credentials in this microVM (design.md OQ-PI-BEDROCK). It also carries
+    # settings.json selects Bedrock and a model available in the deployment
+    # region instead of relying on Pi's provider fallback. It also carries
     # defaultProjectTrust=always, so no non-interactive path can ever park on
     # Pi's project-trust prompt (design D8).
     if [ -d "${PI_TEMPLATE_DIR}" ]; then

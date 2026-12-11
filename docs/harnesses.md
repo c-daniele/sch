@@ -26,7 +26,7 @@ than silently:
 | `--continue` session resume           | ✅         | ✅                  | ✅                         |
 | `--model` per invocation              | ✅         | ✅                  | ✅ (provider/model pair)   |
 | L2 checkpoint/restore of agent state  | ✅         | ✅                  | ✅ (`pi.tar.gz`)           |
-| MCP servers (aws-docs/aws-mcp/ctx7)   | ✅         | ✅                  | ❌ **not supported by Pi** |
+| SCH-configured MCP servers (aws-docs/aws-mcp/ctx7) | ✅ | ✅               | ❌                         |
 | `sch web`                             | ✅         | ❌                  | ❌                         |
 | `sch attach`                          | ✅         | ❌                  | ❌                         |
 | `sch acp` (editor integration)        | ✅ native  | ✅ adapter          | ❌ no ACP agent            |
@@ -36,18 +36,15 @@ than silently:
 | Telegram free-text injection          | ✅         | ❌                  | ❌                         |
 | native permission prompt in the TUI   | ✅         | ✅                  | ❌ **none, by design**     |
 
-The `❌` cells are **refused with an explicit, actionable error and without any
-runtime call** — never a hang, never a silent no-op. `sch web`/`sch attach` are
+Unsupported SCH commands are **refused with an explicit, actionable error and
+without any runtime call**. `sch web`/`sch attach` are
 refused because those harnesses have no client/server split; `sch acp` because
 no ACP agent exists for them in the microVM; `sch handoff` because it transfers
 an OpenCode session specifically.
 
-**On MCP for `pi`**: Pi does not support MCP at all (by design, upstream). The
-practical impact is smaller than the row suggests — the Pi agent still has the
-real **AWS CLI v2** in its `bash` tool, which is the same power as the `aws-mcp`
-server behind the same IAM boundary, plus native web fetch. What is genuinely
-lost is `aws-docs` and `context7`. This is an accepted limit; an
-extension-wrapper bridging MCP into Pi is a possible future change.
+**MCP on Pi:** Pi supports MCP natively. SCH configures `aws-docs`, `aws-mcp`
+and `context7` for OpenCode and Claude Code only. A fresh Pi workspace can use
+the AWS CLI v2 through its `bash` tool with the same execution role.
 
 ### OpenSpec workflows
 
@@ -186,8 +183,8 @@ workspace's persisted harness**:
   to a fresh session, same contract as the other two.
   Resuming **appends** to the same session file rather than forking it.
 
-  > **Pi is pre-1.0 and this on-disk layout is treated as unstable.** It is
-  > verified against the pinned `PI_VERSION` and must be re-checked at every
+  > SCH reads Pi's on-disk session layout directly. It is verified against
+  > the pinned `PI_VERSION` and must be re-checked at every
   > bump. If it starts churning, the documented fallback is to drop the resolver
   > and pass Pi's native `-c` (resume the latest session for the cwd) instead:
   > same behavior, minus the observability of the resolved session id in the
@@ -274,9 +271,9 @@ queried the npm registry and showed "Auto-update failed".
 
 ### Pi harness (`--harness pi`)
 
-Pi (`@earendil-works/pi-coding-agent`, MIT, **pre-1.0**) is installed at a
-pinned `PI_VERSION` with `npm install -g --ignore-scripts`. Because it is
-pre-1.0, everything the SCH contract depends on is asserted at **build** time —
+Pi (`@earendil-works/pi-coding-agent`, MIT) is installed at a pinned
+`PI_VERSION` with `npm install -g --ignore-scripts`. The image checks
+the CLI features SCH needs at build time:
 the version pin, the presence of `-p`, `--session`, `--append-system-prompt`,
 `--provider`, `--model`, `--mode`, `-e`, and that the image's Node satisfies the
 package's own `engines` (read from the installed `package.json`, not hardcoded).
@@ -285,23 +282,18 @@ producing a runtime where headless tasks or role prompts silently do not work.
 
 #### Route note: `settings.json` is a functional requirement, not a default
 
-> ⚠️ **Pi's documented default for `--provider` is `google`, and without seeded
-> settings a fresh Pi in this microVM lands on an unusable model.** The seeding
-> below is what makes the harness work at all — treat it as part of the install,
-> not as a cosmetic preference.
+Pi needs a seeded Bedrock provider and a model that the deployment region can
+invoke. Without them, Pi's fallback selection can pick an unusable model.
 
-The exact failure mode is worth recording, because it is *not* the obvious one
-and it is what a future `PI_VERSION` bump has to be re-checked against. Pi
-resolves the model to use in this order (`core/model-resolver.js`,
+On Pi 0.84.2, the version used to diagnose this in a live SCH microVM, Pi
+resolved the model in this order (`core/model-resolver.js`,
 `findInitialModel`): explicit `--provider`/`--model` → `--model` scope patterns
 → **the `defaultProvider`/`defaultModel` in `settings.json`, but only if that
 provider has configured auth** → otherwise *the first entry of its own
 hardcoded `defaultModelPerProvider` table that happens to be authenticated* →
 otherwise the first available model at all.
 
-Measured on 0.84.2 (the pin at measurement time; the current 1.0.0 pin
-re-verified the CLI flags and session layout unchanged) inside a real SCH
-microVM, with an empty `PI_CODING_AGENT_DIR` and no flags:
+With an empty `PI_CODING_AGENT_DIR` and no flags on that microVM:
 
 - `pi auth check --provider amazon-bedrock` → `ready`, because the execution
   role's IMDSv2 credentials satisfy Bedrock through the existing

@@ -64,13 +64,17 @@ class HarnessEventContractTests(unittest.TestCase):
         return [json.loads(path.read_text()) for path in sorted(self.spool.glob("*.json"))]
 
     def test_opencode_marker_gates_collection_and_envelope_defaults_interactive(self):
-        # Fake V2 plugin context: an event stream that yields two events then
-        # ends, plus recording tool/permission hook registries.
+        # Standalone OpenCode 2.5.1 can exit immediately after success. A
+        # resumed session must report its next turn, even if idle also arrives.
         script = textwrap.dedent(f"""
             import {{ pathToFileURL }} from "node:url";
             const mod = await import(pathToFileURL({str(OPENCODE_PLUGIN)!r}));
             const events = [
               {{type: "session.text.ended", data: {{sessionID: "s1", text: "finished"}}}},
+              {{type: "session.execution.succeeded", data: {{sessionID: "s1"}}}},
+              {{type: "session.execution.started", data: {{sessionID: "s1"}}}},
+              {{type: "session.text.ended", data: {{sessionID: "s1", text: "resumed"}}}},
+              {{type: "session.execution.succeeded", data: {{sessionID: "s1"}}}},
               {{type: "session.idle", data: {{sessionID: "s1"}}}},
             ];
             let done;
@@ -94,12 +98,13 @@ class HarnessEventContractTests(unittest.TestCase):
 
         enabled = self._run_node(script, self._env(enabled=True))
         self.assertEqual(enabled.returncode, 0, enabled.stderr)
-        event = self._events()[0]
-        self.assertEqual(event["type"], "turn-end")
-        self.assertEqual(event["payload"]["text"], "finished")
-        self.assertEqual(event["source"], "opencode")
-        self.assertEqual(event["execution_mode"], "interactive")
-        self.assertIsInstance(event["ts"], (int, float))
+        events = self._events()
+        self.assertEqual([event["payload"]["text"] for event in events], ["finished", "resumed"])
+        for event in events:
+            self.assertEqual(event["type"], "turn-end")
+            self.assertEqual(event["source"], "opencode")
+            self.assertEqual(event["execution_mode"], "interactive")
+            self.assertIsInstance(event["ts"], (int, float))
 
     def test_opencode_turn_end_falls_back_to_session_context(self):
         # No streamed text: the plugin asks the typed client for the last

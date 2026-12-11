@@ -180,8 +180,8 @@ export default {
     // The marker exposes capability, not Telegram configuration or credentials.
     const INTERACTION_ENABLED = markerMetadata.interaction_enabled === true;
 
-    // sessionID -> latest assistant text observed on the stream (the parts
-    // stream carries the full accumulated text, so the last update wins).
+    // A string is the latest assistant text; null means this turn was reported.
+    // Standalone runs can exit after execution.succeeded without emitting idle.
     const lastAssistantText = new Map();
     // sessionID -> broker request ids whose remote wait timed out and that a
     // native reply may still resolve (dual-control bookkeeping).
@@ -356,14 +356,18 @@ export default {
         const type = event?.type;
         const sessionID = sessionFromEvent(event);
         const text = textFromEvent(event);
-        if (sessionID && text !== null && !IDLE_EVENTS.has(type)) {
+        if (type === "session.execution.started" || type === "session.deleted") {
+          lastAssistantText.delete(sessionID);
+        } else if (sessionID && text !== null && !IDLE_EVENTS.has(type)) {
           lastAssistantText.set(sessionID, text);
-        } else if (type === "session.idle") {
-          let final = lastAssistantText.get(sessionID) || "";
-          if (!final && ctx.session?.context && sessionID) {
+        } else if (type === "session.execution.succeeded" || type === "session.idle") {
+          const latest = lastAssistantText.get(sessionID);
+          if (!sessionID || latest === null) return;
+          let final = latest || "";
+          if (!final && ctx.session?.context) {
             final = await lastAssistantTextFromContext(ctx, sessionID);
           }
-          lastAssistantText.delete(sessionID);
+          lastAssistantText.set(sessionID, null);
           spool({ type: "turn-end", payload: { text: final } });
         } else if (type === "permission.replied") {
           handlePermissionReplied(event);

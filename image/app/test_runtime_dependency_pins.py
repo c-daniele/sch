@@ -24,13 +24,13 @@ class RuntimeDependencyPinTests(unittest.TestCase):
         # The version assert must strip the `opencode v` prefix 2.x prints.
         self.assertIn("sed -E 's/^opencode[[:space:]]+v?//'", text)
 
-    def test_harness_pins_match_task_7(self):
+    def test_runtime_harness_versions(self):
         text = DOCKERFILE.read_text(encoding="utf-8")
         pins = dict(re.findall(r"^ARG (OPENCODE_VERSION|PI_VERSION|CLAUDE_CODE_VERSION)=(\S+)$", text, re.MULTILINE))
         self.assertEqual(pins, {
-            "OPENCODE_VERSION": "2.0.22",
-            "PI_VERSION": "1.0.0",
-            "CLAUDE_CODE_VERSION": "2.1.287",
+            "OPENCODE_VERSION": "2.5.1",
+            "PI_VERSION": "1.9.1",
+            "CLAUDE_CODE_VERSION": "2.1.346",
         })
 
     def test_gh_cli_pinned_with_versioned_install(self):

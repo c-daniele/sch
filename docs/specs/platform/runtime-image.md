@@ -51,7 +51,7 @@ Out of scope:
 
 **R12.** The image environment SHALL export `CLAUDE_CODE_USE_BEDROCK=1` so Claude Code uses the execution role credential chain (IMDSv2) instead of the OAuth/Anthropic Console path. Default Claude model environment variables SHALL use the same inference profiles pinned in `image/Dockerfile` (currently: fable `global.anthropic.claude-fable-5-1`, sonnet `global.anthropic.claude-sonnet-5-5`, opus `eu.anthropic.claude-opus-5-5`, haiku `eu.anthropic.claude-haiku-4-5-20251001-v1:0`, custom option `global.anthropic.claude-opus-5-5`), overridable via the environment. No OAuth API key or Anthropic Console token is persisted in the image.
 
-**R12a.** The sonnet, opus and haiku pins SHALL NOT be older than the Bedrock alias target of the same tier in the model catalog baked into the pinned Claude Code binary (`aliases.<tier>.per_provider.bedrock`, else `aliases.<tier>.default`). An older pin makes a fresh workspace show a "Newer <tier> model available" dialog whose acceptance restarts Claude Code, and that restart ends the AgentCore session. The image build SHALL fail when this rule is broken, checked against both the image ENV and a clean login shell (`image/scripts/check-claude-model-pins.mjs`). The image SHALL NOT rewrite a pin already stored in a workspace's `~/.claude/settings.json`.
+**R12a.** The sonnet, opus and haiku pins SHALL NOT be older than the model the pinned Claude Code resolves for `--model <tier>` in Bedrock mode with no model overrides. The model advertised in the picker can be newer than that alias target. An older pin makes a fresh workspace show a "Newer <tier> model available" dialog whose acceptance restarts Claude Code, and that restart ends the AgentCore session. The image build SHALL fail when this rule is broken, checked against both the image ENV and a clean login shell (`image/scripts/check-claude-model-pins.mjs`). The image SHALL NOT rewrite a pin already stored in a workspace's `~/.claude/settings.json`.
 
 **R12b.** The image SHALL set `DISABLE_AUTOUPDATER=1` (overridable) on every Claude launch path. Claude Code is installed by root at a pinned version, so self-update can never succeed for the runtime user; without the switch every start queries the npm registry, attempts a global install and shows an auto-update failure warning.
 
@@ -158,9 +158,9 @@ Pinned versions (single source of truth: `image/Dockerfile` `ARG`s; current valu
 
 | Tool | ARG | Pinned |
 | --- | --- | --- |
-| OpenCode | `OPENCODE_VERSION` | 2.0.22 (`@opencode/cli`) |
-| Claude Code | `CLAUDE_CODE_VERSION` | 2.1.287 |
-| Pi | `PI_VERSION` | 1.0.0 |
+| OpenCode | `OPENCODE_VERSION` | 2.5.1 (`@opencode/cli`) |
+| Claude Code | `CLAUDE_CODE_VERSION` | 2.1.346 |
+| Pi | `PI_VERSION` | 1.9.1 |
 | AWS CLI | `AWS_CLI_VERSION` | 2.36.8 |
 | uv | `UV_VERSION` | 0.12.5 |
 | aws-docs MCP | `AWS_DOCS_MCP_VERSION` | 1.1.30 |

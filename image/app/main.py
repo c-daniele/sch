@@ -1331,12 +1331,9 @@ def _harness_ready_marker(harness: str) -> Path:
 
 
 def _pi_session_dir_name(cwd: Path | str) -> str:
-    """Pi's own cwd→session-directory encoding, verified against 0.84.2
-    (dist/core/session-manager.js getDefaultSessionDirPath): the resolved cwd
+    """Pi's own cwd→session-directory encoding: the resolved cwd
     loses its leading separator, every remaining ``/``, ``\\`` and ``:`` becomes
-    ``-``, and the result is wrapped in ``--``. Kept as a named function so a
-    layout change between pre-1.0 versions is a one-line fix with a test
-    (design D5 / OQ-PI-SESSIONS)."""
+    ``-``, and the result is wrapped in ``--``."""
     resolved = str(cwd)
     body = re.sub(r"^[/\\]", "", resolved)
     body = re.sub(r"[/\\:]", "-", body)
@@ -1356,9 +1353,8 @@ def _resolve_latest_pi_session() -> str | None:
     header schema moves). The header is still validated so a stale/foreign file
     that happens to live in the directory is not resumed.
 
-    Pi is pre-1.0 and this on-disk layout is explicitly treated as unstable
-    (design.md OQ-PI-SESSIONS): any mismatch returns None, which starts a fresh
-    session instead of failing the task. The documented fallback if the layout
+    Recheck this layout on Pi upgrades. Any mismatch returns None, which starts
+    a fresh session instead of failing the task. The documented fallback if the layout
     turns out to churn across versions is to drop this resolver and pass Pi's
     native ``-c`` (resume the latest session for the cwd) instead — same
     behavior, no observability of the resolved id."""
@@ -2681,8 +2677,8 @@ def _opencode_inject_text(text: str) -> dict:
 
     Returns {ok, session_id?, title?, error?}. OpenCode 2's
     ``POST /api/session/{id}/prompt`` enqueues the message (delivery "steer")
-    and returns immediately; the turn runs server-side and its end is the only
-    success milestone Telegram gets (session.idle via the seeded plugin)."""
+    and returns immediately; the seeded plugin sends the success milestone to
+    Telegram when the server-side turn ends."""
     if not _serve_is_alive():
         return {"ok": False, "error": "backend opencode non attivo"}
     try:
