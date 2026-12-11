@@ -570,6 +570,8 @@ The same call by an unlisted user `carol` answers
   owner-tree fallback. Not exercised live yet: a deploy with `TELEGRAM_PRINCIPAL` and the
   Telegram verify scripts run as the bound principal are operator-side.
 - Live: `bin/verify-isolation.sh` with two principals, operator-side (parent task).
+  The report identifies callers by label and omits profile names, IAM identities,
+  owner keys and raw command responses, including on failed checks.
 - Design-time check (TASK-20.1, placeholder account): the R16 lock and R24 bucket policy
   shapes shown in this spec validate with Access Analyzer without findings, and custom-mode
   simulation gives the expected decisions (own tree allowed, other tree, flat layout,

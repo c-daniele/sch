@@ -165,8 +165,8 @@ what `sch` calls; the owner key is printed by the deploy and by `sch info`):
   `arn:aws:iam::<account-id>:role/<project>-<env>-o-<owner key>-access`;
 - `cloudformation:DescribeStacks` on the runtime stack.
 
-As one identity policy for the listed user whose owner key is
-`044f48490641a561` on project `sch`, environment `dev` (replace the region,
+As one identity policy for a listed user on project `sch`, environment `dev`,
+with `<owner-key-a>` standing for that user's owner key (replace the region,
 account ID, API ID and owner key; the runtime ARN keeps its `-*` suffix because
 the runtime ID is assigned at deploy time). This shape was confirmed live on
 2026-09-30 as the only SCH grant of a listed user: `sch task`, `sch status`
@@ -185,10 +185,10 @@ the runtime ID is assigned at deploy time). This shape was confirmed live on
                 "bedrock-agentcore:InvokeAgentRuntimeWithWebSocketStream",
                 "bedrock-agentcore:StopRuntimeSession",
                 "bedrock-agentcore:GetAgentRuntime"],
-     "Resource": ["arn:aws:bedrock-agentcore:eu-west-1:<account-id>:runtime/sch_dev_o_044f48490641a561-*",
-                  "arn:aws:bedrock-agentcore:eu-west-1:<account-id>:runtime/sch_dev_o_044f48490641a561-*/runtime-endpoint/DEFAULT"]},
+     "Resource": ["arn:aws:bedrock-agentcore:eu-west-1:<account-id>:runtime/sch_dev_o_<owner-key-a>-*",
+                  "arn:aws:bedrock-agentcore:eu-west-1:<account-id>:runtime/sch_dev_o_<owner-key-a>-*/runtime-endpoint/DEFAULT"]},
     {"Effect": "Allow", "Action": "sts:AssumeRole",
-     "Resource": "arn:aws:iam::<account-id>:role/sch-dev-o-044f48490641a561-access"},
+     "Resource": "arn:aws:iam::<account-id>:role/sch-dev-o-<owner-key-a>-access"},
     {"Effect": "Allow", "Action": "cloudformation:DescribeStacks",
      "Resource": "arn:aws:cloudformation:eu-west-1:<account-id>:stack/sch-dev-runtime/*"}
   ]

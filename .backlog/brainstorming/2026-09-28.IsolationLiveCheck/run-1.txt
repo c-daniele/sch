@@ -1,17 +1,17 @@
 ############################################
 # per-principal isolation: live check
-# stack sch-dev-runtime (eu-west-1), workspace iso-verify-1790602821, harness opencode
+# stack <stack> (<region>), workspace iso-verify-<timestamp>, harness opencode
 ############################################
 == 0. preflight ==
 PASS: stack reports IsolationStatus=true
-   principal a: arn:aws:iam::<account-id>:user/dev_generic
-   principal b: arn:aws:iam::<account-id>:user/sch-iso-b
-   principal c: arn:aws:iam::<account-id>:user/sch-iso-c
+   principal a: arn:aws:iam::<account-id>:user/<iam-user-a>
+   principal b: arn:aws:iam::<account-id>:user/<iam-user-b>
+   principal c: arn:aws:iam::<account-id>:user/<iam-user-c>
 PASS: the profiles are distinct identities
-PASS: A and B have distinct planes (o.044f48490641a561, o.4f61dfe72db147bc)
+PASS: A and B have distinct planes (o.<owner-key-a>, o.<owner-key-b>)
 == 1. unlisted caller ==
-PASS: C is refused by the registry with the entry to add: add user:sch-iso-c to ISOLATED_PRINCIPALS
-== 2. own workflow on each plane (same logical name iso-verify-1790602821) ==
+PASS: C is refused by the registry with the entry to add: add user:<iam-user-c> to ISOLATED_PRINCIPALS
+== 2. own workflow on each plane (same logical name iso-verify-<timestamp>) ==
 PASS: a: sch task submitted
 PASS: b: sch task submitted
 PASS: a: task succeeded (sch status)
@@ -52,5 +52,5 @@ PASS: agent of A, assume B's access role: denied
 ############################################
 # isolation result: 36 passed, 1 failed
 ############################################
-note: could not delete iso-verify-1790602821 of A
-note: could not delete iso-verify-1790602821 of B
+note: could not delete iso-verify-<timestamp> of A
+note: could not delete iso-verify-<timestamp> of B
