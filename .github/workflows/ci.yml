@@ -106,3 +106,12 @@ jobs:
           # PR comments would need write access, which Dependabot-triggered
           # runs never have.
           GITLEAKS_ENABLE_COMMENTS: "false"
+      - name: Scan the tunnel lockfile history
+        # The built-in Gitleaks path rules skip package-lock.json. Pass each
+        # distinct committed version as content, including versions later removed.
+        shell: bash
+        run: |
+          git rev-list --objects --full-history HEAD -- tunnel/package-lock.json |
+            awk '$2 == "tunnel/package-lock.json" { print $1 }' |
+            git cat-file --batch |
+            gitleaks stdin --config .gitleaks.toml --redact

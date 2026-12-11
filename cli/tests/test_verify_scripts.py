@@ -5,7 +5,7 @@ The scripts talk to AWS, so these tests run them against a small fake world:
 replaced by stubs that implement the isolation rules (a caller reaches only
 its own plane and owner tree). They prove the scripts' logic: that
 ``bin/verify-isolation.sh`` passes on an isolated world, fails when any
-boundary leaks, masks account IDs, and that ``bin/lib/verify-target.sh``
+boundary leaks, omits deployment identifiers, and that ``bin/lib/verify-target.sh``
 resolves the plane on isolation stacks and stays inert on registry-off
 stacks. Whether AWS enforces the rules is the operator-side live check.
 """
@@ -85,6 +85,9 @@ if service == "sts" and op == "assume-role":
     deny("AssumeRole")
 if service == "bedrock-agentcore":
     arn = opt("--agent-runtime-arn")
+    if os.environ.get("FAKE_DIAGNOSTIC"):
+        sys.stderr.write(os.environ["FAKE_DIAGNOSTIC"] + "\n")
+        sys.exit(42)
     owner = [p for p, r in world["runtimes"].items() if r == arn]
     allowed = bool(owner) and owner[0] == profile and not agent
     if leak == "join" and profile == "b":
@@ -258,7 +261,7 @@ class VerifyIsolationScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("FAIL:", result.stdout)
         for expected in (
-            "C is refused by the registry with the entry to add: add user:c to ISOLATED_PRINCIPALS",
+            "C is refused by the registry with guidance for an unlisted principal",
             "A invokes its own session (positive control)",
             "B invokes A's session: denied",
             "B stops A's session: denied",
@@ -275,10 +278,39 @@ class VerifyIsolationScriptTests(unittest.TestCase):
             self.assertIn("PASS: " + expected, result.stdout)
         self.assertEqual(deleted, ["deleted-a", "deleted-b"])
 
-    def test_masks_account_ids(self):
-        result, _ = self._run()
-        self.assertNotIn(ACCOUNT, result.stdout + result.stderr)
-        self.assertIn("<account-id>", result.stdout)
+    def test_report_omits_deployment_identifiers(self):
+        result, _ = self._run(SCH_PROJECT="fixture-project")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for value in (ACCOUNT, "arn:", "user:c", "fixture-project", KEYS["a"], KEYS["b"]):
+            self.assertNotIn(value, result.stdout + result.stderr)
+
+    def test_unexpected_command_errors_report_exit_code_without_raw_diagnostics(self):
+        detail = "profile fixture-profile could not reach " + _runtime_arn("a")
+        result, _ = self._run(FAKE_DIAGNOSTIC=detail)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("A invokes its own session (positive control): command failed (exit 42)", result.stdout)
+        self.assertIn("B invokes A's session: failed without an authorization error (exit 42)", result.stdout)
+        for value in ("fixture-profile", ACCOUNT, KEYS["a"]):
+            self.assertNotIn(value, result.stdout + result.stderr)
+
+    def test_failed_registry_probe_does_not_forward_helper_stderr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            helper = Path(tmp) / "probe.py"
+            helper.write_text('import sys\nsys.exit("unexpected private diagnostic")\n')
+            result, deleted = self._run(SCH_VERIFY_SUPPORT=str(helper))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("A: registry probe failed", result.stdout)
+        self.assertNotIn("unexpected private diagnostic", result.stdout + result.stderr)
+        self.assertEqual(deleted, [])
+
+    def test_unusable_temp_directory_stops_before_preflight_without_printing_its_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = str(Path(tmp) / "private-directory")
+            result, deleted = self._run(TMPDIR=missing)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot create the temporary verification directory", result.stderr)
+        self.assertNotIn(missing, result.stdout + result.stderr)
+        self.assertEqual(deleted, [])
 
     def test_a_join_leak_fails(self):
         result, _ = self._run(FAKE_LEAK="join")

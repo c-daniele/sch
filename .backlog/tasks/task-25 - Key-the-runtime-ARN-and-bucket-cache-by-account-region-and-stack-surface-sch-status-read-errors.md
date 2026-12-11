@@ -5,8 +5,8 @@ title: >-
   status read errors
 status: Done
 assignee: []
-created_date: '2026-10-02 03:51'
-updated_date: '2026-10-02 04:17'
+created_date: '2026-10-02T03:51:00Z'
+updated_date: '2026-12-11T22:05:44Z'
 labels:
   - cli
   - reliability
@@ -66,7 +66,7 @@ Decisions taken with the maintainer on 2026-10-02: the cache key is the caller a
 6. `bin/sch-watch`: English messages; terminal and stale hints suggest `sch fetch` for `session_mode: git-native` and `sch run <ws>` otherwise.
 7. Tests: new `cli/tests/test_stack_cache.py`; `test_dashboard_data.py` (none vs errors, SystemExit row); `test_status_staleness.py`; `test_destroy.py`; `test_cleanup.py`; new `test_sch_watch.py`.
 8. Specs and docs: cli-cross-platform R9 (+ cache rule), headless-task-execution R17, R19 and I5 (`--json` carries the git-native fields and `--live` fields, never a staleness field), installation R15, `bin/sch-cleanup` message, masterplan open question and roadmap.
-9. Verify: `cd cli && python3 -m unittest discover -s tests`, `bin/verify-docs.sh`, read-only live check with `personal_dev_mfa` (fresh config dir: entry created under the right account, `sch status cl_sch` reads the task; wrong-bucket override exits 1 with AccessDenied).
+9. Verify: `cd cli && python3 -m unittest discover -s tests`, `bin/verify-docs.sh`, read-only live check with `<operator-profile>` (fresh config dir: entry created under the right account, `sch status sample-task` reads the task; wrong-bucket override exits 1 with AccessDenied).
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -74,7 +74,7 @@ Decisions taken with the maintainer on 2026-10-02: the cache key is the caller a
 <!-- SECTION:NOTES:BEGIN -->
 2026-10-02: implementation done on `fix/stack-cache-account-keys`. `config.py` keys the cache by STS account, region and stack (`stack-outputs/<account>/<region>/<stack>/`), memoizes the account lookup per config object (failure included, so degrading callers do not repeat it), writes atomically, ignores and removes the flat files, and now names the AWS error when `describe-stacks` fails. `sch status` maps only `NoSuchKey` to `none`; other failures die with bucket, key and AWS error. The dashboard row reader also catches `SystemExit`, which the new account lookup can raise and which used to end the refresh thread. `sch-watch` messages in English, hint by `session_mode`; its header pointed at a stale `main.py` line number and now names the functions. Live checks of the AWS CLI wording: a missing key gives `(NoSuchKey)`, the other account's bucket gives `(AccessDenied)`, both exit 254. Tests: 677 pass (19 new: `test_stack_cache.py`, `test_sch_watch.py`, offline-status and dashboard cases); obsolete cache attributes dropped from five test stubs.
 
-2026-10-02 verification: `cd cli && python3 -m unittest discover -s tests` 677 OK; `bin/verify-docs.sh` all checks passed (new untracked files checked by hand for account IDs and home paths: none). Live, read-only, with the `personal_dev_mfa` profile and a copy of the real `~/.config/sch` (still holding the other account's flat files): `./bin/sch status cl_sch` resolved `stack-outputs/<account>/eu-west-1/sch-dev-runtime/checkpoint-bucket` for the current account, removed both flat files and showed the task (`state: succeeded`, `checkpoint: confirmed`, finished 03:44:03Z); repeat runs 3.7 s and 2.5 s against 7.1 s for the first one, which also resolved the stack. Forcing the other account's bucket with `SCH_CHECKPOINT_BUCKET` and `--json`: exit 1, 0 bytes on stdout, `sch: cannot read the task status from s3://<bucket>/checkpoints/o.<owner>/<identity>/task-status.json: An error occurred (AccessDenied) ...`. `./bin/sch status oc_sch` (a local workspace never run in this account): `state: none`, exit 0, from `NoSuchKey`. Note: the `sch` on PATH is a uv tool install pinned to a GitHub commit, so it gets the fix only after merge and reinstall; `./bin/sch` has it now.
+2026-10-02 verification: `cd cli && python3 -m unittest discover -s tests` 677 OK; `bin/verify-docs.sh` all checks passed (new untracked files checked by hand for account IDs and home paths: none). Live, read-only, with the `<operator-profile>` profile and a copy of the real `~/.config/sch` (still holding the other account's flat files): `./bin/sch status sample-task` resolved `stack-outputs/<account>/eu-west-1/sch-dev-runtime/checkpoint-bucket` for the current account, removed both flat files and showed the task (`state: succeeded`, `checkpoint: confirmed`, finished 03:44:03Z); repeat runs 3.7 s and 2.5 s against 7.1 s for the first one, which also resolved the stack. Forcing the other account's bucket with `SCH_CHECKPOINT_BUCKET` and `--json`: exit 1, 0 bytes on stdout, `sch: cannot read the task status from s3://<bucket>/checkpoints/o.<owner>/<identity>/task-status.json: An error occurred (AccessDenied) ...`. `./bin/sch status unused-workspace` (a local workspace never run in this account): `state: none`, exit 0, from `NoSuchKey`. Note: the `sch` on PATH is a uv tool install pinned to a GitHub commit, so it gets the fix only after merge and reinstall; `./bin/sch` has it now.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -86,7 +86,7 @@ A running headless task showed up as `state: none`. Two defects caused it: an ac
 - `sch status`: `none` only on `NoSuchKey`. Any other read failure exits 1 and names the bucket, the key and the AWS error, with nothing on stdout (headless-task-execution R17). The dashboard degrades a resolution failure to an unknown row instead of losing its refresh thread.
 - English stale qualifier and `bin/sch-watch` messages. `sch-watch` suggests `sch fetch` only for git-native workspaces and `sch run` otherwise; R19 and I5 now list the fields `--json` adds.
 
-Verification: 677 unit tests (19 new) and `bin/verify-docs.sh` pass. Read-only live run with the maintainer's profile: `./bin/sch status cl_sch` built the right account's entry, removed the stale flat files and showed the finished task. Forcing the other account's bucket exited 1 with AccessDenied and empty stdout.
+Verification: 677 unit tests (19 new) and `bin/verify-docs.sh` pass. Read-only live run with the maintainer's profile: `./bin/sch status sample-task` built the right account's entry, removed the stale flat files and showed the finished task. Forcing the other account's bucket exited 1 with AccessDenied and empty stdout.
 
 Not covered: the installed `sch` (uv tool from GitHub) gets the fix only after merge and reinstall. Italian phrases remain in comments of `cli/sch/runtime.py`, `image/app/main.py` and two tests, which `bin/verify-docs.sh` does not scan.
 <!-- SECTION:FINAL_SUMMARY:END -->
