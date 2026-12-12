@@ -7,13 +7,9 @@ The AWS-native tooling baked into the image (MCP servers, AWS CLI), how the harn
 Per [`docs/specs/platform/runtime-image.md`](specs/platform/runtime-image.md), the image includes
 AWS-native tooling ready to use, with no manual configuration.
 
-> **Scope**: everything about MCP *servers* in this section applies to the
-> `opencode` and `claude` harnesses only. **`pi` does not support MCP** (upstream
-> design choice), so an `--harness pi` workspace has no `aws-docs`, `aws-mcp` or
-> `context7` — see "Pi harness" → the MCP note under Multi-harness for what
-> replaces them (the real AWS CLI in the agent's `bash` tool, same IAM boundary).
-> The AWS CLI v2 bullet below and the execution-role permissions apply to every
-> harness.
+> **Scope:** SCH configures these MCP servers for `opencode` and `claude` only.
+> See [Harnesses](harnesses.md#multi-harness) for Pi. The AWS CLI v2 and the
+> execution-role permissions apply to every harness.
 
 - **`aws-docs`** (`awslabs.aws-documentation-mcp-server`, pinned `1.1.30`): search/read
   AWS documentation. No credentials required.

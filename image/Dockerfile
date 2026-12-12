@@ -316,27 +316,19 @@ FROM ${RUNTIME_BASE} AS runtime
 # permission requests); 2.x is past it by construction, so the build asserts
 # the exact pin and the 2.x CLI surface SCH depends on instead of a floor.
 # npm package: `@opencode/cli` (the 1.x `opencode-ai` package stops at 1.18.x).
-ARG OPENCODE_VERSION=2.0.22
+ARG OPENCODE_VERSION=2.5.1
 # Claude Code (sch-multi-harness, design D10): pinned via npm-22, binary lands
 # at /usr/local/bin/claude. OQ-CLAUDE-VERSION (design Open Questions) calls for
 # a pinned @anthropic-ai/claude-code version that honors BOTH
 # CLAUDE_CODE_USE_BEDROCK=1 AND --dangerously-skip-permissions. The /model
 # picker lineup is baked per-binary-version, and the current Anthropic aliases
 # require a recent binary — bump the pin when the aliases move.
-# No `latest` tag (spec: runtime-image, "Claude Code installato a versione
-# pinnata").
-ARG CLAUDE_CODE_VERSION=2.1.287
+# No floating tags (runtime-image R5).
+ARG CLAUDE_CODE_VERSION=2.1.346
 
-# Pi (add-pi-harness, design D10): third harness, pinned like everything else in
-# this image. 0.84.2 is the version whose behavior was verified empirically in a
-# live SCH microVM (Bedrock via the execution role with zero extra config, print
-# mode not hanging on stdin, session layout, extension hooks) — see the change's
-# design.md Open Questions; 0.87.1 re-verified the CLI flags and the session
-# layout (getDefaultSessionDirPath, CURRENT_SESSION_VERSION=3) unchanged. Pi
-# reached 1.0.0 (still re-verify on bumps), which is why the
-# capability asserts below fail the BUILD (never degrade at runtime) and why the
-# session-layout resolver keeps a documented `-c` fallback.
-ARG PI_VERSION=1.0.0
+# The Pi install below checks its CLI flags and Node requirement. Also verify
+# its on-disk session layout on upgrades: SCH resolves the JSONL for --continue.
+ARG PI_VERSION=1.9.1
 ARG SCH_IMAGE_VERSION=dev
 # v31: migrate-aws-api-to-managed-mcp — replaces the self-hosted
 # `awslabs.aws-api-mcp-server` (pinned 1.3.46, entering end-of-development
@@ -504,7 +496,7 @@ RUN case "$(uname -m)" in \
 # runs install scripts by default; npm >= 11.19 blocks them unless
 # `--allow-scripts=@opencode/cli` is passed — if the toolchain moves, the
 # version assert below fails the build. `opencode --version` prints
-# `opencode v2.0.18`, so the assert strips the prefix before comparing.
+# `opencode v<version>`, so the assert strips the prefix before comparing.
 RUN npm install -g --no-fund --no-audit "@opencode/cli@${OPENCODE_VERSION}" \
     && test "$(opencode --version | sed -E 's/^opencode[[:space:]]+v?//' | tr -d '[:space:]')" = "${OPENCODE_VERSION}"
 
@@ -541,17 +533,14 @@ RUN opencode serve --help > /tmp/oc-serve.txt \
 # below intercepts it just like OpenCode so no launch path exec's the real
 # binary directly (design D3).
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-    && claude --version \
+    && test "$(claude --version | awk '{print $1}')" = "${CLAUDE_CODE_VERSION}" \
     && claude --help | grep -q -- '--agent'
 
 # --- Pi, pinned (add-pi-harness, design D10) ----------------------------------
-# `--ignore-scripts` is upstream's own recommendation for installing Pi (no
-# postinstall step is needed: the package ships prebuilt `dist/`), and it is the
-# supply-chain hardening this image applies to a pre-1.0 dependency. The binary
-# lands at /usr/local/bin/pi and is shadowed by the dispatcher below, exactly
-# like opencode and claude.
+# Pi ships a built `dist/` and recommends installing with `--ignore-scripts`.
+# The dispatcher below shadows its executable just like opencode and claude.
 #
-# Build-time asserts (spec: runtime-image, "Pi installato a versione pinnata"):
+# Build-time checks:
 #   1. `pi --version` == the pin (a silent registry/installer change fails here);
 #   2. every CLI capability the SCH contract depends on is present in --help:
 #      `-p`/`--print` (headless print mode), `--session` (explicit resume),
@@ -926,11 +915,9 @@ RUN test -f /app/claude-templates/CLAUDE.md \
     && python3.11 -c "import ast; ast.parse(open('/app/telegram_interaction.py').read())"
 
 # --- Pi global templates (add-pi-harness, design D4/D6/D8) --------------------
-# Pi has no agent files and no MCP, so the SCH contract is carried by four
-# artifacts seeded per-file into PI_CODING_AGENT_DIR by init-workspace.sh:
-#   settings.json          Bedrock provider/model defaults (Pi's own --provider
-#                          default is `google`, so this seed is mandatory, not
-#                          cosmetic), defaultProjectTrust=always (no
+# init-workspace.sh seeds the following files into PI_CODING_AGENT_DIR:
+#   settings.json          region-appropriate Bedrock provider/model defaults,
+#                          defaultProjectTrust=always (no
 #                          non-interactive path may park on a trust prompt),
 #                          telemetry off;
 #   AGENTS.md              the microVM environment brief — Pi reads AGENTS.md
@@ -1084,19 +1071,6 @@ RUN printf '%s\n' \
     && cat /etc/profile.d/sch-env.sh >> /home/sch/.bashrc \
     && chown sch:sch /home/sch/.bashrc
 
-# Claude model pins vs the pinned Claude Code (TASK-26, v35 banner above): fail
-# the BUILD when an Opus/Sonnet/Haiku pin is older than the Bedrock alias
-# target baked into the binary, because a fresh workspace would then show the
-# "Newer ... model available" dialog whose restart ends the AgentCore session.
-# Checked twice: against the image ENV (shim, headless tasks) and against a
-# clean login shell (`sch shell` / `sch run`, which only see sch-env.sh). The
-# updater switch is asserted on both paths for the same reason.
-COPY scripts/check-claude-model-pins.mjs /usr/local/lib/sch/check-claude-model-pins.mjs
-RUN node /usr/local/lib/sch/check-claude-model-pins.mjs \
-    && test "${DISABLE_AUTOUPDATER}" = 1 \
-    && env -i HOME=/home/sch PATH=/usr/local/bin:/usr/bin:/bin bash -lc \
-        'node /usr/local/lib/sch/check-claude-model-pins.mjs && test "${DISABLE_AUTOUPDATER}" = 1'
-
 # Run-once harness autostart for `sch run` (v13): sourced by login shells
 # AFTER sch-env.sh ('e' < 'r' in profile.d ordering). Consumes the marker
 # written by the shim's prepare-run action, cd's into the active worktree and
@@ -1116,6 +1090,14 @@ RUN chmod 644 /etc/profile.d/sch-run.sh
 # shadows it at runtime with an (initially empty) filesystem; init-workspace.sh
 # creates /mnt/workspace/repo on first start.
 USER sch
+
+# Check the Claude Bedrock pins and updater in both launch environments (R12a/b).
+# Run as sch: even `npm root -g` can create $HOME/.npm, which must stay writable.
+COPY scripts/check-claude-model-pins.mjs /usr/local/lib/sch/check-claude-model-pins.mjs
+RUN node /usr/local/lib/sch/check-claude-model-pins.mjs \
+    && test "${DISABLE_AUTOUPDATER}" = 1 \
+    && env -i HOME=/home/sch PATH=/usr/local/bin:/usr/bin:/bin bash -lc \
+        'node /usr/local/lib/sch/check-claude-model-pins.mjs && test "${DISABLE_AUTOUPDATER}" = 1'
 
 # --- Dev-environment build-time asserts (v29, add-dev-env-autonomy) -----------
 # Runs AS THE RUNTIME USER, after the canonical ENV block, so it verifies the

@@ -35,7 +35,7 @@
 #      clients); (10b) OpenSpec /opsx:* commands + skills seeded per-file
 #      into the user scope (CLAUDE_CONFIG_DIR) and the OpenSpec global
 #      config seeded only-if-absent (v26 add-claude-openspec-commands)
-#  10a. Claude launch environment (TASK-26): Opus 5.5 pins and
+#  10a. Claude binary version and launch environment (TASK-26): Opus 5.5 pins and
 #      DISABLE_AUTOUPDATER=1 in the container ENV and in a login shell, the
 #      build-time pin check re-run on both, and a workspace settings.json pin
 #      kept across a re-seed
@@ -110,7 +110,7 @@ echo "${INFO}" | grep -q '"status": *"ok"' && { echo "PASS: info invocation"; PA
 
 echo "== 4. opencode pin =="
 PINNED=$(docker exec "${CONTAINER}" printenv OPENCODE_VERSION)
-# OpenCode 2 prints `opencode v2.0.22`; compare the bare version with the pin.
+# OpenCode 2 prints `opencode v<version>`; compare the bare version with the pin.
 INSTALLED=$(docker exec "${CONTAINER}" opencode --version | sed -E 's/^opencode[[:space:]]+v?//' | tr -d '[:space:]')
 echo "pinned=${PINNED} installed=${INSTALLED}"
 [ "${INSTALLED}" = "${PINNED}" ] && { echo "PASS: opencode version matches pin"; PASS=$((PASS+1)); } \
@@ -372,7 +372,7 @@ done
 # Repeat the Dockerfile's Pi installation assertions against the running image:
 # the PATH entry is the SCH dispatcher, its embedded real binary exists, the
 # installed version matches PI_VERSION, and every CLI capability SCH uses is
-# still exposed by the pinned pre-1.0 release.
+# still exposed by the pinned release.
 check "pi dispatcher is /usr/local/bin/pi and executable" docker exec "${PI_CONTAINER}" sh -c '[ "$(command -v pi)" = "/usr/local/bin/pi" ] && [ -x /usr/local/bin/pi ] && grep -q "single dispatcher" /usr/local/bin/pi'
 check "pi dispatcher real binary exists" docker exec "${PI_CONTAINER}" sh -c 'real=$(sed -n '\''s/^REAL="\(.*\)"$/\1/p'\'' /usr/local/bin/pi); [ -n "$real" ] && [ "$real" != "/usr/local/bin/pi" ] && [ -x "$real" ]'
 PI_PINNED=$(docker exec "${PI_CONTAINER}" printenv PI_VERSION)
@@ -492,6 +492,7 @@ echo "== 10a. claude launch environment: model pins + updater off (TASK-26) =="
 # only /etc/profile.d, so the pins and the updater switch are asserted there
 # and in the container ENV; the build-time pin check is re-run on both.
 CL="${CLAUDE_CONTAINER:-sch-test-claude-shim}"
+check "claude version matches pin" docker exec -e SCH_HARNESS=claude -e SCH_HARNESS_WAIT=0 "${CL}" sh -c 'version=$(claude --version) && [ "${version%% *}" = "$CLAUDE_CODE_VERSION" ]'
 check "claude pins + DISABLE_AUTOUPDATER in a login shell" docker exec "${CL}" bash --login -c '[ "$ANTHROPIC_DEFAULT_OPUS_MODEL" = "eu.anthropic.claude-opus-5-5" ] && [ "$ANTHROPIC_CUSTOM_MODEL_OPTION" = "global.anthropic.claude-opus-5-5" ] && [ "$DISABLE_AUTOUPDATER" = "1" ]'
 check "claude pins + DISABLE_AUTOUPDATER in the container ENV" docker exec "${CL}" sh -c '[ "$ANTHROPIC_DEFAULT_OPUS_MODEL" = "eu.anthropic.claude-opus-5-5" ] && [ "$DISABLE_AUTOUPDATER" = "1" ]'
 check "pins not behind the pinned Claude Code (container ENV)" docker exec "${CL}" node /usr/local/lib/sch/check-claude-model-pins.mjs

@@ -9,8 +9,8 @@ restart ends the session. These tests cover:
   harness-wrapper.sh) carry the same values, because login shells opened by
   ``agentcore exec`` do not inherit the container ENV;
 * an explicit value in the environment still wins on every path;
-* ``check-claude-model-pins.mjs`` (run at image build time) on synthetic
-  catalogs, and on the installed Claude Code binary when one is present.
+* ``check-claude-model-pins.mjs`` (run at image build time) with a stub of
+  Claude Code's control responses, and with the pinned binary when installed.
 """
 
 from __future__ import annotations
@@ -152,36 +152,27 @@ class LaunchEnvironmentTests(unittest.TestCase):
         self.assertIn("bash -lc \\\n        'node /usr/local/lib/sch/check-claude-model-pins.mjs", text)
         # The check must run after sch-env.sh exists, or the login-shell half
         # would test nothing.
-        self.assertLess(text.index("> /etc/profile.d/sch-env.sh"),
-                        text.index("RUN node /usr/local/lib/sch/check-claude-model-pins.mjs"))
+        check = text.index("RUN node /usr/local/lib/sch/check-claude-model-pins.mjs")
+        self.assertLess(text.index("> /etc/profile.d/sch-env.sh"), check)
+        self.assertLess(text.index("\nUSER sch\n"), check)
 
 
-def model(mid: str, family: str, name: str, bedrock: str | None) -> dict:
-    return {"id": mid, "family": family, "display_name": name, "provider_ids": {"bedrock": bedrock}}
+ALIAS_TARGETS = {
+    "opus": "us.anthropic.claude-opus-5-5",
+    "sonnet": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "haiku": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+}
 
-
-def catalog(opus_target: str = "claude-opus-5-5") -> dict:
-    return {
-        "//": "Hand-maintained baked-in model catalog — synthetic test copy",
-        "schema_version": 1,
-        "models": [
-            model("claude-haiku-4-5", "haiku", "Haiku 4.5", "us.anthropic.claude-haiku-4-5-20251001-v1:0"),
-            model("claude-sonnet-4-0", "sonnet", "Sonnet 4", "us.anthropic.claude-sonnet-4-20250514-v1:0"),
-            model("claude-sonnet-4-5", "sonnet", "Sonnet 4.5", "us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
-            model("claude-sonnet-5", "sonnet", "Sonnet 5", "us.anthropic.claude-sonnet-5"),
-            model("claude-sonnet-5-5", "sonnet", "Sonnet 5.5", "us.anthropic.claude-sonnet-5-5"),
-            model("claude-opus-5", "opus", "Opus 5", "us.anthropic.claude-opus-5"),
-            model("claude-opus-5-5", "opus", "Opus 5.5", "us.anthropic.claude-opus-5-5"),
-            model("claude-opus-6", "opus", "Opus 6", "us.anthropic.claude-opus-6"),
-            model("claude-mythos-5", "mythos", "Mythos 5", None),
-        ],
-        "aliases": {
-            "opus": {"default": "claude-opus-6", "per_provider": {"bedrock": opus_target}},
-            "sonnet": {"default": "claude-sonnet-5-5", "per_provider": {"bedrock": "claude-sonnet-4-5"}},
-            "haiku": {"default": "claude-haiku-4-5"},
-        },
-        "latest_per_family": {"opus": "claude-opus-6", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-4-5"},
-    }
+PICKER_MODELS = [
+    {"displayName": "Opus", "resolvedModel": ALIAS_TARGETS["opus"]},
+    {"displayName": "Opus 5", "resolvedModel": "us.anthropic.claude-opus-5"},
+    {"displayName": "Opus 6", "resolvedModel": "us.anthropic.claude-opus-6"},
+    # The picker advertises Sonnet 5.5; --model sonnet actually resolves to
+    # Sonnet 4.5, which does not have its own picker row on 2.1.346.
+    {"displayName": "Sonnet", "resolvedModel": "us.anthropic.claude-sonnet-5-5"},
+    {"displayName": "Sonnet 4", "resolvedModel": "us.anthropic.claude-sonnet-4-20250514-v1:0"},
+    {"displayName": "Haiku", "value": "haiku", "resolvedModel": ALIAS_TARGETS["haiku"]},
+]
 
 
 IMAGE_PINS = {k: EXPECTED[k] for k in (
@@ -197,12 +188,23 @@ class PinCheckTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.binary = Path(self.tmp.name) / "claude.exe"
 
-    def write_binary(self, cat: dict | None) -> None:
-        # Shaped like the real thing: binary noise around a minified chunk that
-        # assigns the catalog literal to a variable.
-        literal = json.dumps(cat, ensure_ascii=False, separators=(",", ":")) if cat else "{}"
-        body = b"\x7fELF\x00\x01junk\xff" + f'import{{a}}from"x";var qYn={literal};var z=1;'.encode() + b"\x00tail"
-        self.binary.write_bytes(body)
+    def write_binary(self, targets=ALIAS_TARGETS, models=PICKER_MODELS) -> None:
+        self.binary.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "assert os.environ['CLAUDE_CODE_USE_BEDROCK'] == '1'\n"
+            "assert not any(k.startswith('ANTHROPIC_DEFAULT_') for k in os.environ)\n"
+            "tier = sys.argv[sys.argv.index('--model') + 1]\n"
+            f"applied = {{'model': {targets!r}.get(tier), 'apiProvider': 'bedrock'}}\n"
+            f"replies = {{'initialize': {{'models': {models!r}}}, 'get_settings': {{'applied': applied}}}}\n"
+            "for line in sys.stdin:\n"
+            "    request = json.loads(line)\n"
+            "    assert request['type'] == 'control_request'\n"
+            "    reply = replies[request['request']['subtype']]\n"
+            "    print(json.dumps({'type': 'control_response', 'response': {'subtype': 'success',\n"
+            "        'request_id': request['request_id'], 'response': reply}}))\n"
+        )
+        self.binary.chmod(0o755)
 
     def run_check(self, pins: dict, binary: Path | None = None):
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **pins}
@@ -212,7 +214,7 @@ class PinCheckTests(unittest.TestCase):
         )
 
     def test_image_pins_pass(self):
-        self.write_binary(catalog())
+        self.write_binary()
         proc = self.run_check(IMAGE_PINS)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         # Newer models above the Bedrock alias target are notes, not failures.
@@ -220,21 +222,21 @@ class PinCheckTests(unittest.TestCase):
 
     def test_pin_older_than_the_bedrock_target_fails(self):
         # The 2026-10-02 incident: Opus 5 pinned, Opus 5.5 is the Bedrock target.
-        self.write_binary(catalog())
+        self.write_binary()
         proc = self.run_check({**IMAGE_PINS, "ANTHROPIC_DEFAULT_OPUS_MODEL": "eu.anthropic.claude-opus-5"})
         self.assertEqual(proc.returncode, 1)
         self.assertIn("FAIL opus", proc.stdout)
-        self.assertIn('"Newer Opus model available"', proc.stdout)
+        self.assertIn('pin Opus 5.5 or newer', proc.stdout)
         self.assertIn("ok sonnet", proc.stdout)
 
     def test_a_claude_code_bump_that_moves_the_target_fails(self):
-        self.write_binary(catalog(opus_target="claude-opus-6"))
+        self.write_binary(targets={**ALIAS_TARGETS, "opus": "us.anthropic.claude-opus-6"})
         proc = self.run_check(IMAGE_PINS)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("pin Opus 6 or newer", proc.stdout)
 
     def test_sonnet_below_target_fails_and_region_prefix_is_ignored(self):
-        self.write_binary(catalog())
+        self.write_binary()
         proc = self.run_check({**IMAGE_PINS,
                                "ANTHROPIC_DEFAULT_SONNET_MODEL": "eu.anthropic.claude-sonnet-4-20250514-v1:0"})
         self.assertEqual(proc.returncode, 1)
@@ -244,16 +246,14 @@ class PinCheckTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("note: newer Sonnet 5.5 is known", proc.stdout)
 
-    def test_alias_without_bedrock_entry_uses_the_default(self):
-        cat = catalog()
-        cat["aliases"]["opus"] = {"default": "claude-opus-6"}
-        self.write_binary(cat)
+    def test_missing_alias_fails_even_when_the_picker_has_that_tier(self):
+        self.write_binary(targets={**ALIAS_TARGETS, "opus": None})
         proc = self.run_check(IMAGE_PINS)
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("FAIL opus", proc.stdout)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("resolved opus alias", proc.stderr)
 
     def test_unknown_missing_or_wrong_family_pin_fails(self):
-        self.write_binary(catalog())
+        self.write_binary()
         for pins in (
             {**IMAGE_PINS, "ANTHROPIC_DEFAULT_HAIKU_MODEL": "eu.anthropic.claude-haiku-9"},
             {k: v for k, v in IMAGE_PINS.items() if k != "ANTHROPIC_DEFAULT_HAIKU_MODEL"},
@@ -264,18 +264,26 @@ class PinCheckTests(unittest.TestCase):
             self.assertIn("FAIL haiku", proc.stdout)
 
     def test_missing_catalog_is_a_distinct_error(self):
-        self.write_binary(None)
+        self.write_binary(models=[])
         proc = self.run_check(IMAGE_PINS)
         self.assertEqual(proc.returncode, 2)
-        self.assertIn("no model catalog found", proc.stderr)
+        self.assertIn("did not return its Bedrock models", proc.stderr)
 
     def test_installed_claude_code_accepts_the_image_pins(self):
-        # Runs where the pinned Claude Code is installed (inside the image).
+        # Use the npm binary in the image (not its dispatcher), or a matching
+        # native install on a development machine.
         root = subprocess.run(["npm", "root", "-g"], text=True, capture_output=True).stdout.strip() \
             if shutil.which("npm") else ""
         binary = Path(root) / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
         if not root or not binary.is_file():
-            self.skipTest("Claude Code is not installed here")
+            native = shutil.which("claude")
+            if not native:
+                self.skipTest("Claude Code is not installed here")
+            binary = Path(native)
+        pin = re.search(r"^ARG CLAUDE_CODE_VERSION=(\S+)$", DOCKERFILE.read_text(), re.MULTILINE)[1]
+        version = subprocess.check_output([binary, "--version"], text=True).split()[0]
+        if version != pin:
+            self.skipTest(f"installed Claude Code {version} differs from image pin {pin}")
         proc = self.run_check(IMAGE_PINS, binary=binary)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         stale = self.run_check({**IMAGE_PINS, "ANTHROPIC_DEFAULT_OPUS_MODEL": "eu.anthropic.claude-opus-5"},
