@@ -1,9 +1,8 @@
 #!/bin/bash
 # mem-trace.sh — second-granularity memory sampler for TASK-1.1 peak attribution.
 #
-# AgentCore bills memory on the peak consumed up to each second, so attribution
-# needs per-second evidence of WHICH phase spiked (env bootstrap/build vs
-# harness+MCP vs checkpoint tar/gzip), not averages. This script samples
+# Per-second samples identify which phase caused a memory spike: bootstrapping,
+# a build, the harness and its MCP servers, or a checkpoint. This script samples
 # system memory plus the top RSS processes every interval (default 1s) and
 # writes CSV the operator aligns with wall-clock phase boundaries from
 # task-status.json heartbeats and the shim log (the vended server-side meter

@@ -153,8 +153,7 @@ sch deploy -s
 `sch deploy` and `./infra/deploy.sh` are the same script — use the second one
 when you work inside a git checkout. `-s` skips the image build; use it only
 when the deployed image already contains the notifier. Otherwise build too (the
-default build runs on CodeBuild, which is mandatory on x86_64 hosts since
-AgentCore only accepts `linux/arm64`; `-l` builds locally with Docker instead).
+default build runs natively on ARM64 CodeBuild; `-l` builds the same architecture locally with Docker).
 
 **Both values are required.** The runtime activates the feature only when both
 are non-empty; the deploy rejects a half-configured pair rather than deploying a

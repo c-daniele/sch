@@ -5,8 +5,8 @@ here. This process only:
 
 - satisfies the AgentCore Runtime contract (``/invocations`` + ``/ping``)
   via ``BedrockAgentCoreApp``;
-- runs ``init-workspace.sh`` (idempotent) at startup so the session
-  workspace is ready before any interactive shell is opened;
+- restores or seeds the workspace after a session starts, outside the
+  AgentCore platform snapshot;
 - answers ``noop`` / ``info`` / ``checkpoint`` / ``prepare-run`` invocations,
   used to force provisioning of the microVM, inspect image version /
   workspace state, drive the L2 checkpoint cycle, and arm the `sch run`
@@ -396,6 +396,7 @@ TELEGRAM_ENABLED_MARKER = Path(
 app = BedrockAgentCoreApp()
 
 BOOT_STATE: dict = {"phase": "starting"}
+_SESSION_INVOKED = threading.Event()
 _WORKSPACE_READY = threading.Event()
 # Caller-provided storage hint ("fresh"/"resumed"), delivered via the first
 # invocation payload; cuts the boot classification wait short.
@@ -411,7 +412,7 @@ _WORKSPACE_NAME: dict = {"value": None}
 _SESSION_ID: dict = {"value": None}
 _SESSION_EPOCH: dict = {"value": 0}
 _SESSION_EPOCH_LOCK = threading.Lock()
-_WRITER_TOKEN = uuid.uuid4().hex
+_WRITER_TOKEN: str | None = None
 _WRITER_CLAIMED: dict = {"workspace": None}
 _WRITER_CLAIM_LOCK = threading.Lock()
 # Multi-harness (design D1): per-workspace persisted harness choice, set from
@@ -506,8 +507,8 @@ CHECKPOINT_STATE: dict = {
 _CHECKPOINT_LOCK = threading.Lock()
 
 # --- Memory-cost footprint (TASK-1: peak-memory billing) -----------------------
-# AgentCore bills memory on the peak consumed up to each second, so one
-# transient spike prices the whole session. Three levers live here:
+# Bound transient memory use during builds and checkpoints. On platform V2
+# unused memory can be reclaimed while the session is running.
 # (1) REPO_CHECKPOINT_EXCLUDE_NAMES keeps regenerable dirs out of the repo
 # tarball and the repo fingerprint; (2) the SCH_NODE_HEAP_MB / SCH_BUILD_JOBS
 # caps bound transient build and harness peaks; (3) the env is rebuilt
@@ -2115,12 +2116,16 @@ def _fence_json_object(key: str, defaults: dict) -> None:
 
 
 def _claim_writer(workspace: str) -> None:
+    global _WRITER_TOKEN
     if not CHECKPOINT_BUCKET or _WRITER_CLAIMED["workspace"] == workspace:
         return
     key = _writer_claim_key(workspace)
     with _WRITER_CLAIM_LOCK:
         if _WRITER_CLAIMED["workspace"] == workspace:
             return
+        if _WRITER_TOKEN is None:
+            # Generating this at import would give every restored VM the same token.
+            _WRITER_TOKEN = uuid.uuid4().hex
         for _attempt in range(5):
             params = {}
             try:
@@ -2183,7 +2188,7 @@ def _assert_writer_claim(workspace: str, claim_if_needed: bool = True) -> None:
         claim = json.loads(obj["Body"].read().decode())
     except Exception as exc:  # noqa: BLE001
         raise WriterFenceError(f"cannot verify writer claim: {exc}") from exc
-    if claim.get("writer_token") != _WRITER_TOKEN:
+    if _WRITER_TOKEN is None or claim.get("writer_token") != _WRITER_TOKEN:
         raise WriterFenceError("workspace writer claim was superseded")
 
 
@@ -6077,7 +6082,7 @@ async def _open_tunnel_target(mode: str, first: dict):
 
 
 @app.websocket
-async def tunnel_websocket_handler(websocket, context):  # noqa: ARG001 — context unused, matches SDK handler signature
+async def tunnel_websocket_handler(websocket, context):
     """Remote end of the sch-remote-ui-tunnel byte bridge (`sch attach` /
     `sch acp`, design D2/D3, capability remote-ui-tunnel).
 
@@ -6153,6 +6158,9 @@ async def tunnel_websocket_handler(websocket, context):  # noqa: ARG001 — cont
             await websocket.close(code=1008)
         return
     _set_workspace_name(first.get("workspace"))
+    if getattr(context, "session_id", None):
+        _SESSION_ID["value"] = context.session_id
+    _SESSION_INVOKED.set()
 
     tunnel_id = (first.get("tunnel_id") or "").strip()
     if not tunnel_id:
@@ -6401,6 +6409,7 @@ def invoke(payload, context=None):
     if not storage_backend and selected_backend == "session":
         logger.info("legacy payload detected; selected session storage backend")
 
+    _SESSION_INVOKED.set()
     if _resolve_workspace_name() and CHECKPOINT_BUCKET:
         try:
             _assert_writer_claim(_resolve_workspace_name())
@@ -6720,17 +6729,32 @@ def invoke(payload, context=None):
     return response
 
 
-# Start the boot sequence in the background: /ping must be served immediately
-# while the asynchronous session-storage restore settles.
-_remove_telegram_enabled_marker()
-threading.Thread(
-    target=_command_shell_presence_expiry_loop,
-    name="sch-command-shell-presence",
-    daemon=True,
-).start()
-threading.Thread(target=_bootstrap, name="sch-bootstrap", daemon=True).start()
+def _bootstrap_session() -> None:
+    # Health checks during a V2 build are not sessions. A native CommandShell
+    # can be the first caller without sending a shim request: AgentCore attaches
+    # its session storage only at invocation, never during image initialization.
+    while not _SESSION_INVOKED.wait(timeout=1):
+        if SESSION_WORKSPACE_ROOT.is_mount():
+            break
+    threading.Thread(target=_command_shell_presence_expiry_loop,
+                     name="sch-command-shell-presence", daemon=True).start()
+    _bootstrap()
+
+
+async def _snapshot_check(_request):
+    """A V2 build must see an untouched shim on both sides of its snapshot."""
+    from starlette.responses import Response
+
+    if BOOT_STATE["phase"] != "starting" or _SESSION_INVOKED.is_set() or _WRITER_TOKEN is not None:
+        return Response("workspace initialization started before the session", status_code=409)
+    return Response(status_code=204)
+
 
 if __name__ == "__main__":
+    from starlette.routing import Route
+
+    app.routes.append(Route("/snapshot-check", _snapshot_check, methods=["POST"]))
+    threading.Thread(target=_bootstrap_session, name="sch-bootstrap", daemon=True).start()
     port = int(os.environ.get("AGENT_PORT", 8080))
     logger.info(
         "SCH shim starting on :%s (image=%s, opencode=%s, claude_code=%s, checkpoint_bucket=%s, checkpoint_interval=%s)",

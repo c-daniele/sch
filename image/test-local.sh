@@ -87,6 +87,25 @@ ARCH=$(docker image inspect "${IMAGE}" --format '{{.Os}}/{{.Architecture}}')
     || { echo "FAIL: platform is ${ARCH}, expected linux/arm64"; FAIL=$((FAIL+1)); }
 
 echo "== 2/3. shim on :8080 =="
+# Simulate AWS preparing the image (no session mount or request), then waking
+# it via HTTP. A zero settle timeout makes a premature bootstrap observable.
+check "V2 snapshot remains uninitialized until the first invocation" \
+    docker run --rm --network none -e SCH_MOUNT_SETTLE_TIMEOUT=0 \
+    --entrypoint /bin/bash "${IMAGE}" -ec '
+        rpm -q openssl-snapsafe-libs
+        python3.11 /app/main.py &
+        url=http://127.0.0.1:8080
+        for _ in {1..30}; do curl -fsS "$url/ping" && break; sleep 1; done
+        for phase in memory disk; do
+            curl -fsS -X POST -H "X-Amzn-Bedrock-AgentCore-Runtime-Warmup-Type: $phase" "$url/snapshot-check"
+        done
+        test ! -e /home/sch/.sch-workspace.json
+        curl -fsS -X POST -H "Content-Type: application/json" \
+            -d "{\"action\":\"noop\",\"storage_backend\":\"s3\"}" "$url/invocations"
+        test "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$url/snapshot-check")" = 409
+        for _ in {1..30}; do test -f /home/sch/.opencode/.ready && break; sleep 1; done
+        test -d /home/sch/workspace/repo/.git && test -f /home/sch/.opencode/.ready
+    '
 docker volume create "${VOLUME}" >/dev/null
 docker run -d --name "${CONTAINER}" -p 18080:8080 \
     -v "${VOLUME}:/mnt/workspace" "${IMAGE}" >/dev/null
@@ -159,8 +178,10 @@ docker exec "${CONTAINER}" sh -c 'echo "{\"custom\":true}" > /mnt/workspace/stat
 docker exec "${CONTAINER}" sh -c 'echo "# operator-edit" > /mnt/workspace/state/config/opencode/agents/remote-auto.md'
 docker exec "${CONTAINER}" touch /mnt/workspace/repo/sentinel.txt
 docker rm -f "${CONTAINER}" >/dev/null
-docker run -d --name "${CONTAINER}" -v "${VOLUME}:/mnt/workspace" "${IMAGE}" >/dev/null
-sleep 3
+docker run -d --name "${CONTAINER}" -e SCH_MOUNT_SETTLE_TIMEOUT=1 \
+    -v "${VOLUME}:/mnt/workspace" "${IMAGE}" >/dev/null
+check "raw shell: mounted session bootstraps without a shim request" \
+    docker exec "${CONTAINER}" bash -c 'for _ in {1..30}; do test -f /home/sch/.opencode/.ready && exit 0; sleep 1; done; exit 1'
 check "config NOT overwritten on 2nd run" docker exec "${CONTAINER}" grep -q custom /mnt/workspace/state/config/opencode/opencode.json
 check "agent file NOT overwritten on 2nd run" docker exec "${CONTAINER}" grep -q operator-edit /mnt/workspace/state/config/opencode/agents/remote-auto.md
 check "repo untouched on 2nd run" docker exec "${CONTAINER}" test -f /mnt/workspace/repo/sentinel.txt
