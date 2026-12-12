@@ -244,6 +244,23 @@ class CheckpointLayoutTests(unittest.TestCase):
     """End to end through the real checkpoint pass, writer claim and task
     status upload, on the s3 backend."""
 
+    def test_writer_tokens_are_minted_after_restore_and_fence_the_old_vm(self):
+        first, resumed = load_main(PREFIX), load_main(PREFIX)
+        s3 = FakeS3()
+        for vm in (first, resumed):
+            self.assertIsNone(vm._WRITER_TOKEN)
+            vm._SESSION_ID["value"] = "same-session-after-resume"
+            with patch.object(vm, "_s3", return_value=s3):
+                vm._assert_writer_claim(WS)
+                token = vm._WRITER_TOKEN
+                self.assertTrue(token)
+                vm._assert_writer_claim(WS)
+                self.assertEqual(vm._WRITER_TOKEN, token)
+        self.assertNotEqual(first._WRITER_TOKEN, resumed._WRITER_TOKEN)
+        with patch.object(first, "_s3", return_value=s3):
+            with self.assertRaisesRegex(first.WriterFenceError, "superseded"):
+                first._assert_writer_claim(WS)
+
     def run_checkpoint(self, owner_prefix, workspace):
         main = load_main(owner_prefix)
         with tempfile.TemporaryDirectory(dir=SANDBOX) as td:
@@ -389,6 +406,7 @@ class InvokeGateTests(unittest.TestCase):
             with patch.object(main, "_s3", return_value=FakeS3()):
                 response = main.invoke(payload)
             self.assertEqual(response["status"], "ok", payload)
+            self.assertTrue(main._SESSION_INVOKED.is_set())
             self.assertEqual(main._WORKSPACE_NAME["value"], WS)
 
     def test_non_registry_workspace_is_rejected_with_isolation_on(self):
@@ -455,6 +473,7 @@ class InvokeGateTests(unittest.TestCase):
             self.assertEqual(socket.closed, 1008, first)
             self.assertEqual(socket.sent[0]["type"], "error")
             self.assertEqual(main._SESSION_EPOCH["value"], 0)
+            self.assertFalse(main._SESSION_INVOKED.is_set())
 
 
 # --- No early writes (R31) -------------------------------------------------------

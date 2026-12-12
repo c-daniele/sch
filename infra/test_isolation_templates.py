@@ -469,6 +469,11 @@ class PlaneTemplateTest(unittest.TestCase):
     def test_runtime_configuration_matches_the_shared_runtime(self):
         shared = render_runtime({"ImageDigest": DIGEST}).resource("AgentRuntime")["Properties"]
         plane = self.plane(ImageDigest=DIGEST).resource("UserRuntime")["Properties"]
+        for runtime in (shared, plane):
+            self.assertEqual(runtime["PlatformVersion"], "V2")
+            self.assertNotIn("ResourceConfigurations", runtime)  # consumption pricing
+            hook = runtime["HooksConfiguration"]["Build"]["Warmup"]["Action"]
+            self.assertEqual(hook, {"HttpPost": {"Path": "/snapshot-check"}})
         for key in ("AgentRuntimeArtifact", "NetworkConfiguration", "FilesystemConfigurations",
                     "LifecycleConfiguration"):
             self.assertEqual(json.dumps(plane[key], sort_keys=True, default=str),

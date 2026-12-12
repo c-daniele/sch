@@ -78,9 +78,8 @@ export UV_PYTHON="${UV_PYTHON:-python3.11}"
 export UV_PYTHON_DOWNLOADS="${UV_PYTHON_DOWNLOADS:-never}"
 
 # --- Memory-cost footprint (TASK-1.2: peak-memory billing) --------------------
-# AgentCore bills the session on its peak second, so the interactive path
-# carries the same caps the shim applies headlessly (see _apply_memory_caps
-# in app/main.py — same defaults, same precedence: an operator export wins,
+# The interactive path carries the same caps as _apply_memory_caps in app/main.py
+# (same defaults, same precedence: an operator export wins,
 # SCH_NODE_HEAP_MB=0 disables the heap cap). SCH_BUILD_JOBS is restated so
 # repo runners (jest/vitest --maxWorkers, pytest -n, tsc) can read one knob.
 export SCH_NODE_HEAP_MB="${SCH_NODE_HEAP_MB:-1792}"

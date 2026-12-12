@@ -1716,6 +1716,14 @@ Resources:
     Type: AWS::BedrockAgentCore::Runtime
     Properties:
       AgentRuntimeName: !Sub '${ProjectName}_${Environment}_runtime'
+      PlatformVersion: V2
+      # Reject an older image that would bootstrap a workspace in the snapshot.
+      HooksConfiguration:
+        Build:
+          Warmup:
+            Action:
+              HttpPost:
+                Path: /snapshot-check
       Description: !Sub 'SCH runtime — coding agents in AgentCore microVMs (${ProjectName}/${Environment})'
       RoleArn: !GetAtt AgentRuntimeRole.Arn
       AgentRuntimeArtifact:

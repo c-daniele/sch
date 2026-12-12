@@ -23,7 +23,7 @@ Out of scope:
 
 **R1.** The image SHALL be built for `linux/arm64` and SHALL expose an HTTP shim on port 8080 conforming to the AgentCore Runtime contract (`BedrockAgentCoreApp`), responding to ping/health requests and to a `noop`/`info` invocation entrypoint usable to force microVM provisioning. A `noop`/`info` invocation via `InvokeAgentRuntime` on a new `runtimeSessionId` SHALL start the microVM and return an informational response (e.g. image version, workspace state) without starting persistent harness processes.
 
-**R2.** The image SHALL define `XDG_DATA_HOME=/mnt/workspace/state/data` and `XDG_CONFIG_HOME=/mnt/workspace/state/config`, so all mutable OpenCode state (database, snapshots, config) resides under the session storage mount. The canonical working worktree path SHALL be `/mnt/workspace/repo`. OpenCode's project identity (hash of the absolute path) SHALL be identical across successive starts of the same runtime session.
+**R2.** The shim SHALL set `XDG_DATA_HOME` and `XDG_CONFIG_HOME` under the active workspace root (`state/data` and `state/config`). The worktree SHALL stay at `repo` under that root across successive starts, preserving OpenCode's path-based project identity. The live SQLite database SHALL use local disk. The roots and persistence model for each backend are specified in [selectable workspace storage](../security/selectable-workspace-storage.md).
 
 ### Pinned tooling in the image
 
@@ -135,7 +135,7 @@ Out of scope:
 
 **R46.** The image SHALL include the GitHub CLI (`gh`) at a fixed version declared as an `ARG` (`GH_VERSION`), installed from the versioned upstream release tarball with a build-time assertion that the installed version matches the pin; no floating downloads. Authentication comes exclusively from the per-session staged token (`GH_TOKEN`/`GITHUB_TOKEN`); no auth state is ever baked or persisted in the image.
 
-**R47.** AgentCore bills memory on the session's peak second, so the image SHALL
+**R47.** The image SHALL
 bound transient peaks by default on every harness launch path (interactive
 dispatcher, headless task subprocess, serve supervisor): `NODE_OPTIONS` SHALL
 carry `--max-old-space-size=<SCH_NODE_HEAP_MB>` (default `1792`) and the build
@@ -151,6 +151,8 @@ defaults SHALL be the `NodeHeapMb`/`BuildJobs` stack parameters (see
 plain env and MUST NOT require a redeploy. A headless task that dies of memory
 pressure (V8 heap message, or exit 134/137 with an OOM/killed signature) MUST
 fail with the remediation naming both knobs, never as a bare non-zero exit.
+
+**R48.** The shim MUST serve `/ping` and the V2 build hook (`POST /snapshot-check`) without claiming a writer, restoring files, or starting a harness. The hook SHALL succeed only before session initialization. The first invocation or WebSocket handshake SHALL wake the workspace bootstrap; a direct CommandShell without a shim request SHALL retain the legacy bootstrap once the session storage is mounted. Each microVM SHALL mint its checkpoint writer token after the platform snapshot.
 
 ## Behavior
 
@@ -187,7 +189,7 @@ Bedrock reserves input plus `maxTokens` from the tokens-per-minute quota at requ
 Typical flows:
 - `sch open myws` → shim warms up (`noop`), seed-or-restore runs, readiness marker written, TUI launches through the dispatcher with the ENV bridge and `SCH_EXECUTION_MODE=interactive`.
 - `sch task myws --continue "..."` → `task` action returns a `task_id` sub-second, `/ping` is `HealthyBusy` until completion, `info` exposes the running task, Telegram receives the terminal event.
-- A headless task killed by memory pressure → terminal state carries the OOM remediation (`SCH_NODE_HEAP_MB`/`SCH_BUILD_JOBS`); raising the caps re-prices the billed peak.
+- A headless task killed by memory pressure → terminal state carries the OOM remediation (`SCH_NODE_HEAP_MB`/`SCH_BUILD_JOBS`).
 - MicroVM restart on empty session storage with an existing S3 checkpoint → L2 restore instead of fresh seed; restored config is the user's, not the default.
 - Interactive milestone while a client is attached → suppressed at the spool; emitted detached → delivered even if a client reconnects before sending.
 
@@ -195,7 +197,7 @@ Typical flows:
 
 - **I1.** Two builds of the image with the same `ARG` values produce identical versions of every pinned tool (AWS CLI, OpenCode, Claude Code, Pi, uv, MCP servers, OpenSpec, Backlog.md, gh).
 - **I2.** No harness binary can be launched in the microVM without the dispatcher ENV bridge; no harness process ever receives Telegram tokens or chat ids.
-- **I3.** All mutable OpenCode state lives under `/mnt/workspace/state/*`; all Claude Code hot state lives on local disk and is replicated to `/mnt/workspace/state/claude` before the readiness marker.
+- **I3.** Workspace configuration lives under the active backend's `state` directory. OpenCode's live SQLite database and Claude Code's live session files stay on local disk and are checkpointed as specified in [workspace checkpointing](../workspace-lifecycle/workspace-checkpointing.md).
 - **I4.** Seeding is always per-file idempotent and non-destructive: operator-modified config, agent templates, hooks, and OpenSpec files survive every boot byte-for-byte; deleting a seeded file causes re-seeding.
 - **I5.** The shim never blocks an HTTP response on a task's completion, never runs two checkpoint cycles concurrently, and never runs two harnesses or two tasks concurrently on one workspace/session.
 - **I6.** `/ping` returns `HealthyBusy` for the entire duration of an active headless task and `Healthy` when the slot is free.

@@ -21,13 +21,15 @@ version](#what-creates-a-new-runtime-version). For the full first-install
 sequence around it, see [From scratch on a new AWS
 account](getting-started.md#from-scratch-on-a-new-aws-account).
 
+SCH deploys the shared runtime and each isolated runtime on **AgentCore platform V2** with consumption pricing. For the first upgrade from V1, use the normal image-building deploy. AWS checks that the image can be snapshotted before it initializes a workspace; an older image selected with `-s` fails that check. Creating or updating a runtime can take several minutes while AWS prepares its snapshot. The platform version and the numbered runtime revision are reported separately at the end of the deploy.
+
 Common options (identical for `sch deploy` and `./infra/deploy.sh`):
 
 ```sh
 sch deploy -r us-west-2           # different region
 sch deploy -e stg                 # different environment (default: dev)
 sch deploy -v v7                  # tag the build v7 (a label: every rebuild reaches the runtime anyway)
-sch deploy -s                     # only the CFN stacks, skipping the image build: runtime version unchanged
+sch deploy -s                     # only the CFN stacks, reusing the deployed image
 sch deploy -l                     # build locally with Docker instead of CodeBuild
 sch deploy -h                     # every option and env-var switch
 ENABLE_WORKSPACE_REGISTRY=true sch deploy -s          # optional IAM registry
@@ -48,13 +50,11 @@ version changes exactly when:
   reproducible, so rebuilding unchanged sources is a new digest too: a deploy
   meant to change only a switch belongs with `-s`;
 - `-s -v <tag>` points the runtime at another existing tag;
+- the runtime platform, build hook, or lifecycle settings change;
 - the runtime environment changes (Telegram on/off, in-session image rebuild
   on/off, `SCH_PI_DEFAULT_MODEL`).
 
-It does not change on `-s` without `-v` (the deployed tag and digest are
-reused as they are) nor on capability tuning, workspace registry or watchdog
-changes: those deploy in place. `-v` names a build; it is no longer what makes
-it live.
+With unchanged runtime properties, `-s` without `-v` reuses the deployed tag and digest. Capability tuning, workspace registry or watchdog changes deploy in place. `-v` names a build.
 
 With per-principal isolation on, every deploy also updates each plane runtime
 with the same image and configuration, so the same rules apply to every plane:
@@ -220,7 +220,7 @@ exported, and it also checks every plane role and plane runtime version.
 
 ### Why CodeBuild by default
 
-AgentCore Runtime accepts **linux/arm64 images only**. The bootstrap stack's
+SCH uses **linux/arm64** images. The bootstrap stack's
 CodeBuild project (`<project>-<env>-image-build`) builds that natively: the
 deploy zips `image/`, uploads it to the build-sources bucket, starts the build
 with the buildspec defined in the template, and verifies the tag exists in ECR
@@ -255,13 +255,9 @@ The default values remain adequate: 900s tolerates short pauses without
 an open shell; the cost of idle with an open shell is a conscious user
 choice, mitigated by `sch stop`. No changes to the template defaults.
 
-### Memory is billed on peak (TASK-1)
+### Compute and memory on V2
 
-AgentCore bills memory on the peak consumed up to each second (128 MB
-minimum) from boot until microVM shutdown: one transient spike prices the
-whole session, and releasing memory afterwards does not lower the bill.
-Attribution and local evidence: [Memory peak attribution](history/memory-peak-attribution.md).
-Three levers, in order of effect:
+Each session can use up to 2 vCPU and 8 GB of RAM, without a committed baseline. CPU and memory are metered per second. V2 reclaims memory the processes release after it is unused for 120 seconds; memory still held while waiting for a model remains billable. Unit prices differ from V1, so compare both usage metrics above at the [applicable rates](https://aws.amazon.com/bedrock/agentcore/pricing/). Switching platform does not select a larger disk or change either [workspace storage backend](workspaces.md#workspace-storage-backends). The earlier [memory peak measurements](history/memory-peak-attribution.md) were taken on V1.
 
 1. **Never spike — caps.** Every harness launch path (interactive
    dispatcher, headless task, serve supervisor) runs under
@@ -273,7 +269,7 @@ Three levers, in order of effect:
    per-workspace overrides are plain env and need no redeploy.
    **Escape hatch for known-big builds:** `SCH_NODE_HEAP_MB=4096
    SCH_BUILD_JOBS=1` (or `SCH_NODE_HEAP_MB=0` to uncap); raising the cap
-   re-prices the billed peak, so raise only as far as the build needs.
+   allows higher memory use, so raise only as far as the build needs.
    A task killed by the caps fails loudly naming both knobs (spec
    [runtime-image](specs/platform/runtime-image.md) R47).
 2. **Shrink the checkpoint amplifier.** The repo tarball and fingerprint
@@ -291,13 +287,7 @@ Three levers, in order of effect:
    ~150 MB, `mcp-proxy` ~100 MB, aws-docs MCP ~65 MB — ~1.4 GB before any
    workload. Keep `context7` disabled unless needed; audit `serve` + MCP
    children with `bin/mem-trace.sh` when the floor moves.
-3. **Short sessions after spikes — recycle.** `sch stop <ws>` runs the
-   forced synchronous checkpoint first and then stops the microVM
-   (compute meter stops); reopening starts a fresh `runtimeSessionId` on
-   the same `checkpoints/<ws>/` identity, so no work is lost and the next
-   session bills from a clean peak. Rule of thumb: after a heavy build or
-   test run, `sch stop` and reopen instead of idling — the idle tail after
-   a 7 GB peak bills 7 GB per second until the microVM dies.
+3. **Stop when finished.** `sch stop <ws>` checkpoints the workspace and stops the microVM. On V2 a finished build can release memory without restarting the workspace.
 
 ### Cost alarm (proposed — not yet in the template)
 

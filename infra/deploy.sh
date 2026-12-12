@@ -22,14 +22,13 @@
 #                    the build, not what makes it live: every image-building
 #                    deploy reaches the runtime, with or without a new tag.
 #   -s               Skip image build/push (only deploy CFN stacks). Without -v
-#                    the runtime keeps the deployed tag AND digest, so the
-#                    runtime version never changes; with -v it points the
+#                    the runtime keeps the deployed tag AND digest; with -v it points the
 #                    runtime at that (existing) tag's current digest.
 #   -c               Build on CodeBuild (native arm64). This is the default;
 #                    the flag is kept for backwards compatibility.
 #   -l               Build locally with the Docker daemon instead of CodeBuild.
-#                    CodeBuild is the default because AgentCore Runtime only
-#                    accepts linux/arm64 images: CodeBuild builds natively,
+#                    CodeBuild is the default because SCH uses linux/arm64:
+#                    CodeBuild builds natively,
 #                    while a local build needs an arm64 host (or unusably slow
 #                    QEMU emulation on x86_64). The build project is created by
 #                    the bootstrap stack (step 1), so no preparation is needed:
@@ -90,9 +89,9 @@
 #   SCH_PI_DEFAULT_MODEL=<model-id>            (default: region-derived)
 #     Pi-specific runtime model setting.
 #   SCH_NODE_HEAP_MB=<MB>                     (default: 1792, 0 disables)
-#     TASK-1 (peak-memory billing): default Node heap cap applied to the
+#     Default Node heap cap applied to the
 #     harness, builds and headless tasks. Per-workspace override needs no
-#     redeploy (same-named env); raising it re-prices the billed peak, see
+#     redeploy (same-named env); raising it allows more memory use, see
 #     docs/deploy.md "Lifecycle and Costs".
 #   SCH_BUILD_JOBS=<N>                        (default: 2)
 #     TASK-1 (peak-memory billing): default build parallelism (MAKEFLAGS,
@@ -173,10 +172,12 @@
 #     - the image is rebuilt (any deploy without -s; container builds are not
 #       reproducible, so rebuilding unchanged sources is a new digest too);
 #     - -s -v <tag> points the runtime at another existing tag;
+#     - platform or lifecycle settings change (the first V2 deploy requires
+#       a V2-compatible image; use the normal image-building deploy);
 #     - the runtime environment changes (Telegram on/off, in-session rebuild
 #       on/off, SCH_PI_DEFAULT_MODEL).
-#   It does NOT change on -s without -v (deployed tag and digest reused) or on
-#   capability tuning, registry, watchdog changes: those deploy in place.
+#   With unchanged runtime properties, -s without -v reuses the deployed tag
+#   and digest. Capability tuning, registry and watchdog changes deploy in place.
 #   Verify which build a runtime runs with the version and container URI
 #   printed at the end, or `printenv SCH_IMAGE_DIGEST` inside a session.
 #
@@ -965,11 +966,11 @@ RUNTIME_ARN=$(aws cloudformation describe-stacks \
 # What the runtime REALLY runs, from AgentCore itself rather than from the
 # stack's view of it: the version proves whether this deploy reached the
 # runtime (TASK-30), the URI names the digest it was created from.
-RUNTIME_VERSION="" RUNTIME_IMAGE=""
-read -r RUNTIME_VERSION RUNTIME_IMAGE <<EOF
+RUNTIME_VERSION="" RUNTIME_IMAGE="" RUNTIME_PLATFORM=""
+read -r RUNTIME_VERSION RUNTIME_IMAGE RUNTIME_PLATFORM <<EOF
 $(aws bedrock-agentcore-control get-agent-runtime \
     --agent-runtime-id "${RUNTIME_ARN##*/}" --region "${REGION}" \
-    --query '[agentRuntimeVersion, agentRuntimeArtifact.containerConfiguration.containerUri]' \
+    --query '[agentRuntimeVersion, agentRuntimeArtifact.containerConfiguration.containerUri, platformVersion]' \
     --output text 2>/dev/null || true)
 EOF
 
@@ -978,6 +979,7 @@ echo
 echo "Runtime ARN: ${RUNTIME_ARN}"
 if [ -n "${RUNTIME_VERSION}" ]; then
     echo "Runtime version: ${RUNTIME_VERSION}"
+    echo "Platform:        ${RUNTIME_PLATFORM:-unknown}"
     echo "Runtime image:   ${RUNTIME_IMAGE} (tag ${VERSION})"
 fi
 SMOKE_ARN="${RUNTIME_ARN}"

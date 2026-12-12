@@ -1,6 +1,6 @@
 # SCH Phase-0 runtime image — OpenCode inside Bedrock AgentCore Runtime.
 #
-# Build (arm64 is REQUIRED by AgentCore Runtime):
+# Build (SCH deploys the ARM64 runtime):
 #   docker buildx build --platform linux/arm64 -t sch-runtime:dev image/
 #
 # OpenCode, and the AWS MCP servers below, are PINNED via ARG (see design D5):
@@ -247,7 +247,7 @@
 # limits (no MCP/web/attach/handoff/acp) are documented in the README.
 
 # v32: memory-cost footprint (TASK-1, peak-memory billing) — AgentCore bills
-# the session on its peak second, so the image carries conservative default
+# V1 sessions on their peak so far, so the image introduced conservative default
 # caps: SCH_NODE_HEAP_MB=1792 (Node --max-old-space-size for harness, builds
 # and headless tasks) and SCH_BUILD_JOBS=2 (fanned out to MAKEFLAGS,
 # CMAKE_BUILD_PARALLEL_LEVEL, CARGO_BUILD_JOBS; also restated for repo
@@ -1085,6 +1085,9 @@ RUN chmod 644 /etc/profile.d/sch-run.sh
 # attach`/`sch acp` — they run over `InvokeAgentRuntimeWithWebSocketStream`,
 # handled entirely by the `@app.websocket` handler in app/main.py (no login
 # shell involved at all). See design.md "Nota di revisione".
+
+# Reseed the long-lived Python shim's TLS randomness after a V2 snapshot restore.
+RUN dnf -y swap openssl-libs openssl-snapsafe-libs && dnf clean all
 
 # NOTE: workdir must NOT be under /mnt/workspace — the session storage mount
 # shadows it at runtime with an (initially empty) filesystem; init-workspace.sh

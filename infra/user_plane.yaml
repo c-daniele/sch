@@ -284,6 +284,13 @@ Resources:
     Type: AWS::BedrockAgentCore::Runtime
     Properties:
       AgentRuntimeName: !Sub '${ProjectName}_${Environment}_o_${OwnerKey}'
+      PlatformVersion: V2
+      HooksConfiguration:
+        Build:
+          Warmup:
+            Action:
+              HttpPost:
+                Path: /snapshot-check
       Description: !Sub 'SCH isolated runtime of plane ${OwnerKey} (${ProjectName}/${Environment})'
       RoleArn: !GetAtt ExecutionRole.Arn
       AgentRuntimeArtifact:
