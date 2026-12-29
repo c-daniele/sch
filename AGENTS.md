@@ -18,7 +18,7 @@ task-specific plans, progress, and completion evidence in the Backlog task.
 causes misunderstanding, resolve the intended meaning and update the masterplan
 glossary before continuing dependent work.
 - After completing a task, create a journal entry with `backlog doc create` and
-`backlog doc update`. Plain English, written for a future teammate: the problem, what changed,
+`backlog doc edit`. Plain English, written for a future teammate: the problem, what changed,
 the outcome, and a *Lesson* section when there is one. No code-level detail; link the task and the
 spec instead. Nothing is written by hand under `.backlog/docs/` or `.backlog/decisions/`.
 Journal titles start with the date (`YYYY-MM-DD <title>`) and are never changed after creation.
@@ -65,7 +65,7 @@ an artifact in another language, translate it in the change that touches it.
 | [`MANIFESTO.md`](MANIFESTO.md) | Project constitution: audience, core loop, source of truth, surface hierarchy, principles, boundaries, risks. All decisions must align with it. |
 | [`docs/specs/`](docs/specs/README.md) | Source-of-truth product specs, by domain, normative style. Start from `docs/specs/README.md`. |
 | [`docs/coding-standards.md`](docs/coding-standards.md) | Coding standard per language (Python, Node, Bash, Markdown) and repository hygiene. |
-| `.backlog/docs/journal/` · `backlog doc list` | Durable, plain-English journal: created with `backlog doc create` and `backlog doc update`. |
+| `.backlog/docs/journal/` · `backlog doc list` | Durable, plain-English journal: created with `backlog doc create` and `backlog doc edit`. |
 | `.backlog/decisions/` · `backlog decision list` | Architecture decision records, created with `backlog decision create`. |
 | [`.backlog/brainstorming/`](.backlog/brainstorming/) | Temporary exploration artifacts, one `YYYY-MM-DD.<IdeaTitle>/` folder per idea. Nothing durable lives here. |
 | [`docs/README.md`](docs/README.md) | Documentation map: topic guides (getting started, deploy, CLI, workspaces, headless tasks, remote access, harnesses, Telegram, security), `docs/release/` (release checklist, readiness review), `docs/history/` (non-normative findings). |
@@ -88,8 +88,8 @@ an artifact in another language, translate it in the change that touches it.
 7. **Finalize**: after completing a task:
    - check the acceptance criteria and write the final summary (`backlog task edit TASK-N`);
    - create the journal entry:
-     `backlog doc create "<YYYY-MM-DD> <task name>" -p journal -t other --plain` followed by
-     `backlog doc update doc-N --content "$(cat draft.md)" --tags journal`. Plain English, written
+     `backlog doc create "<YYYY-MM-DD> <task name>" -p journal -l journal --plain` followed by
+     `backlog doc edit doc-N --content "$(cat draft.md)"`. Plain English, written
      for a future teammate: problem, what changed, outcome, and a *Lesson* section when applicable;
    - record any durable decision with `backlog decision create "<title>" -s accepted --plain`,
      then fill Context, Decision and Consequences by editing the created file (the CLI has no content
@@ -143,25 +143,11 @@ Full standard: [`docs/coding-standards.md`](docs/coding-standards.md).
 - Tests live beside their component; run the narrowest relevant suite first.
 
 <!-- BACKLOG.MD GUIDELINES START -->
-<!-- backlog.md-instructions-version: 1.50.1 -->
-<BACKLOGMD_GUIDELINES>
+<!-- backlog.md-instructions-version: 2.0.0 -->
+## Backlog.md
 
-## Backlog.md Workflow
+This project uses Backlog.md for tasks (plans, acceptance criteria, Q&A), drafts, milestones, docs and project decisions.
 
-This project uses Backlog.md for task and project management.
-
-It's important to track all coding tasks into the backlog system. Whenever you need to accomplish development/fix activities, run `backlog instructions overview` before taking action.
-
-Use the overview to decide whether to search, read, create, or update Backlog tasks.
-
-Before task lifecycle actions, read the matching detailed guide:
-- `backlog instructions task-creation` before creating or splitting tasks
-- `backlog instructions task-execution` before planning, changing status or assignee, adding a plan or implementation notes, or implementing task work
-- `backlog instructions task-finalization` before checking acceptance criteria, writing final summaries, or moving tasks to terminal statuses
-
-Use `backlog <command> --help` before running unfamiliar commands. Help shows options, fields, and examples.
-
-Do not edit Backlog task, draft, document, decision, or milestone markdown files directly. Use the `backlog` CLI so metadata, relationships, and history stay consistent.
-
-</BACKLOGMD_GUIDELINES>
+- `backlog agent-instructions` — Start here for Backlog work.
+- `backlog <command> --help` — Commands and options (record changes via CLI only).
 <!-- BACKLOG.MD GUIDELINES END -->

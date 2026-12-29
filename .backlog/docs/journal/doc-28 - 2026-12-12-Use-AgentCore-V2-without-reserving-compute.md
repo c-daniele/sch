@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-28
 title: 2026-12-12 Use AgentCore V2 without reserving compute
 type: other
 created_date: '2026-12-12T14:33:39Z'
 updated_date: '2026-12-12T14:37:55Z'
-tags:
-  - journal
 ---
 SCH used AgentCore V1. A short-lived build could leave the rest of a long coding session billed at its peak memory use. We chose V2 to reclaim memory that agents release and start fresh microVMs from a prepared image, while keeping consumption pricing and the existing workspace storage choices.
 

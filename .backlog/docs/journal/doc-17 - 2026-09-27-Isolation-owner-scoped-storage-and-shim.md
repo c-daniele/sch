@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-17
 title: '2026-09-27 Isolation: owner-scoped storage and shim'
 type: other
 created_date: '2026-09-27 16:06'
 updated_date: '2026-09-27 16:07'
-tags:
-  - journal
 ---
 # 2026-09-27 Isolation: owner-scoped storage and shim
 

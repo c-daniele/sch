@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-24
 title: 2026-10-02 Fresh Claude workspaces closed after the first-run dialogs
 type: other
 created_date: '2026-10-02 12:37'
 updated_date: '2026-10-02 19:30'
-tags:
-  - journal
 ---
 # 2026-10-02 Fresh Claude workspaces closed after the first-run dialogs
 

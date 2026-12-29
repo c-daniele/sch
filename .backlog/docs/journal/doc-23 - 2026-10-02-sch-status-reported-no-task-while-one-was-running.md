@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-23
 title: 2026-10-02 sch status reported no task while one was running
 type: other
 created_date: '2026-10-02 04:16'
 updated_date: '2026-10-02 04:16'
-tags:
-  - journal
 ---
 # 2026-10-02 sch status reported no task while one was running
 

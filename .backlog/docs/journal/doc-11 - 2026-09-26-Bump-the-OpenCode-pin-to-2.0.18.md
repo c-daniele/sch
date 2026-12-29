@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-11
 title: 2026-09-26 Bump the OpenCode pin to 2.0.18
 type: other
 created_date: '2026-09-26 04:18'
 updated_date: '2026-09-26 04:19'
-tags:
-  - journal
 ---
 # 2026-09-26 Bump the OpenCode pin to 2.0.18
 

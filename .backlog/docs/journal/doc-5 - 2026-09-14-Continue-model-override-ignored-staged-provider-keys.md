@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-5
 title: 2026-09-14 Continue-model override ignored staged provider keys
 type: other
 created_date: '2026-09-14 14:43'
 updated_date: '2026-09-14 14:43'
-tags:
-  - journal
 ---
 # 2026-09-14 Continue-model override ignored staged provider keys
 

@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-1
 title: 2026-09-14 Headless continue kept the conversation but lost the model
 type: other
 created_date: '2026-09-14 11:36'
 updated_date: '2026-09-14 11:36'
-tags:
-  - journal
 ---
 # 2026-09-14 Headless continue kept the conversation but lost the model
 

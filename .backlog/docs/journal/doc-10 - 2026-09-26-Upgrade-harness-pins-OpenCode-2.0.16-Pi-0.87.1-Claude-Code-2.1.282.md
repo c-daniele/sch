@@ -1,4 +1,6 @@
 ---
+labels:
+  - journal
 id: doc-10
 title: >-
   2026-09-26 Upgrade harness pins: OpenCode 2.0.16, Pi 0.87.1, Claude Code
@@ -6,8 +8,6 @@ title: >-
 type: other
 created_date: '2026-09-26 03:56'
 updated_date: '2026-09-26 03:56'
-tags:
-  - journal
 ---
 ## The problem
 

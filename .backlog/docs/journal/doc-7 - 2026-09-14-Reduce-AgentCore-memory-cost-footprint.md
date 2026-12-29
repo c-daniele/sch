@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-7
 title: 2026-09-14 Reduce AgentCore memory-cost footprint
 type: other
 created_date: '2026-09-14 20:01'
 updated_date: '2026-09-14 20:02'
-tags:
-  - journal
 ---
 # 2026-09-14 Reduce AgentCore memory-cost footprint (TASK-1)
 

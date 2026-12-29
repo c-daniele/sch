@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-15
 title: 2026-09-27 Post-restore env rebuild no longer changes the repository
 type: other
 created_date: '2026-09-27 13:33'
 updated_date: '2026-09-27 13:33'
-tags:
-  - journal
 ---
 # 2026-09-27 Post-restore env rebuild no longer changes the repository
 
