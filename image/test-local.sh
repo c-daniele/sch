@@ -87,19 +87,23 @@ ARCH=$(docker image inspect "${IMAGE}" --format '{{.Os}}/{{.Architecture}}')
     || { echo "FAIL: platform is ${ARCH}, expected linux/arm64"; FAIL=$((FAIL+1)); }
 
 echo "== 2/3. shim on :8080 =="
-# Simulate AWS preparing the image (no session mount or request), then waking
-# it via HTTP. A zero settle timeout makes a premature bootstrap observable.
-check "V2 snapshot remains uninitialized until the first invocation" \
-    docker run --rm --network none -e SCH_MOUNT_SETTLE_TIMEOUT=0 \
+# AgentCore can expose the mount before the memory warmup. Give the shim
+# time to run its shell probe before checking both sides of the snapshot.
+check "V2 build: mounted storage alone leaves the workspace uninitialized" \
+    docker run --rm --network none -v /mnt/workspace -e SCH_MOUNT_SETTLE_TIMEOUT=0 \
     --entrypoint /bin/bash "${IMAGE}" -ec '
         rpm -q openssl-snapsafe-libs
+        python3.11 -c "from pathlib import Path; assert Path(\"/mnt/workspace\").is_mount()"
         python3.11 /app/main.py &
         url=http://127.0.0.1:8080
         for _ in {1..30}; do curl -fsS "$url/ping" && break; sleep 1; done
+        sleep 2
         for phase in memory disk; do
-            curl -fsS -X POST -H "X-Amzn-Bedrock-AgentCore-Runtime-Warmup-Type: $phase" "$url/snapshot-check"
+            test "$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+                -H "X-Amzn-Bedrock-AgentCore-Runtime-Warmup-Type: $phase" "$url/snapshot-check")" = 204
         done
         test ! -e /home/sch/.sch-workspace.json
+        test ! -e /mnt/workspace/repo
         curl -fsS -X POST -H "Content-Type: application/json" \
             -d "{\"action\":\"noop\",\"storage_backend\":\"s3\"}" "$url/invocations"
         test "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$url/snapshot-check")" = 409
@@ -180,11 +184,20 @@ docker exec "${CONTAINER}" touch /mnt/workspace/repo/sentinel.txt
 docker rm -f "${CONTAINER}" >/dev/null
 docker run -d --name "${CONTAINER}" -e SCH_MOUNT_SETTLE_TIMEOUT=1 \
     -v "${VOLUME}:/mnt/workspace" "${IMAGE}" >/dev/null
-check "raw shell: mounted session bootstraps without a shim request" \
-    docker exec "${CONTAINER}" bash -c 'for _ in {1..30}; do test -f /home/sch/.opencode/.ready && exit 0; sleep 1; done; exit 1'
+check "raw shell: a PTY login starts a mounted session without a shim request" \
+    docker exec -t "${CONTAINER}" bash -lc 'for _ in {1..30}; do test -f /home/sch/.opencode/.ready && exit 0; sleep 1; done; exit 1'
 check "config NOT overwritten on 2nd run" docker exec "${CONTAINER}" grep -q custom /mnt/workspace/state/config/opencode/opencode.json
 check "agent file NOT overwritten on 2nd run" docker exec "${CONTAINER}" grep -q operator-edit /mnt/workspace/state/config/opencode/agents/remote-auto.md
 check "repo untouched on 2nd run" docker exec "${CONTAINER}" test -f /mnt/workspace/repo/sentinel.txt
+# The dispatcher's budget covers one mount restore, not a second wait for
+# a backend hint that a direct command never sends.
+check "raw harness: the dispatcher can start a session without a login shell" \
+    docker run --rm --network none -v /mnt/workspace \
+    -e SCH_MOUNT_SETTLE_TIMEOUT=10 -e SCH_HARNESS_WAIT=18 --entrypoint /bin/bash "${IMAGE}" -ec '
+        python3.11 /app/main.py &
+        opencode --version
+        test -f /home/sch/.opencode/.ready && test -d /mnt/workspace/repo/.git
+    '
 
 echo "== 7. MCP server entrypoints (aws-docs, aws-mcp proxy, context7) =="
 check "aws-docs entrypoint in PATH" docker exec "${CONTAINER}" sh -c 'command -v awslabs.aws-documentation-mcp-server'

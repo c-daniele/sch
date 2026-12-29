@@ -132,10 +132,8 @@ GIT_NATIVE_STATE_FILE = STATE_DIR / "git-native.json"
 SEED_BUNDLE_NAME = "seed.bundle"
 DELIVERY_BUNDLE_NAME = "delivery.bundle"
 HANDOFF_FILE_NAME = "handoff.json"
-# Default harness for a raw shell opened without `sch` (no payload, no marker):
-# OpenCode — the multi-harness contract is opt-in of the `sch` wrapper (spec:
-# harness-selection, "Assenza di harness nel payload non seleziona il
-# default"). New workspaces created via `sch` default to `claude` client-side.
+# Fallback for a raw shell without a payload or marker. The CLI selects its
+# own default when creating a workspace (harness-selection R2, R9).
 DEFAULT_HARNESS = "opencode"
 SUPPORTED_HARNESSES = ("opencode", "claude", "pi")
 SUPPORTED_STORAGE_BACKENDS = ("s3", "session")
@@ -397,6 +395,7 @@ app = BedrockAgentCoreApp()
 
 BOOT_STATE: dict = {"phase": "starting"}
 _SESSION_INVOKED = threading.Event()
+NATIVE_SHELL_REQUEST = Path("/run/sch/workspace-requested")
 _WORKSPACE_READY = threading.Event()
 # Caller-provided storage hint ("fresh"/"resumed"), delivered via the first
 # invocation payload; cuts the boot classification wait short.
@@ -3780,10 +3779,13 @@ def _bootstrap() -> None:
         logger.error("bootstrap refused: %s", OWNER_PREFIX_ERROR)
         return
     try:
-        BOOT_STATE["phase"] = "waiting-storage-backend"
-        backend_deadline = time.monotonic() + MOUNT_SETTLE_TIMEOUT
-        while _STORAGE_BACKEND["value"] is None and time.monotonic() < backend_deadline:
-            time.sleep(0.1)
+        # A direct shell sends no backend hint. Waiting for one as well as
+        # mount restore would exceed the dispatcher's readiness timeout.
+        if _SESSION_INVOKED.is_set():
+            BOOT_STATE["phase"] = "waiting-storage-backend"
+            backend_deadline = time.monotonic() + MOUNT_SETTLE_TIMEOUT
+            while _STORAGE_BACKEND["value"] is None and time.monotonic() < backend_deadline:
+                time.sleep(0.1)
         if _STORAGE_BACKEND["value"] is None:
             _set_storage_backend("session")
             logger.info("no storage backend hint received; using legacy session backend")
@@ -6730,11 +6732,10 @@ def invoke(payload, context=None):
 
 
 def _bootstrap_session() -> None:
-    # Health checks during a V2 build are not sessions. A native CommandShell
-    # can be the first caller without sending a shim request: AgentCore attaches
-    # its session storage only at invocation, never during image initialization.
+    # AgentCore can expose the mount during the V2 build. A direct shell or
+    # harness must request bootstrap explicitly, even when storage is ready.
     while not _SESSION_INVOKED.wait(timeout=1):
-        if SESSION_WORKSPACE_ROOT.is_mount():
+        if NATIVE_SHELL_REQUEST.is_dir() and SESSION_WORKSPACE_ROOT.is_mount():
             break
     threading.Thread(target=_command_shell_presence_expiry_loop,
                      name="sch-command-shell-presence", daemon=True).start()
@@ -6745,7 +6746,13 @@ async def _snapshot_check(_request):
     """A V2 build must see an untouched shim on both sides of its snapshot."""
     from starlette.responses import Response
 
-    if BOOT_STATE["phase"] != "starting" or _SESSION_INVOKED.is_set() or _WRITER_TOKEN is not None:
+    phase = BOOT_STATE["phase"]
+    invoked = _SESSION_INVOKED.is_set()
+    shell_requested = NATIVE_SHELL_REQUEST.is_dir()
+    has_writer = _WRITER_TOKEN is not None
+    if phase != "starting" or invoked or shell_requested or has_writer:
+        logger.warning("snapshot refused: phase=%s invoked=%s shell_requested=%s has_writer=%s",
+                       phase, invoked, shell_requested, has_writer)
         return Response("workspace initialization started before the session", status_code=409)
     return Response(status_code=204)
 

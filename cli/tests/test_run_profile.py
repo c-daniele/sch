@@ -20,6 +20,8 @@ class RunProfileTests(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.marker = self.root / "run-once.json"
         self.workspace = self.root / "workspace.json"
+        self.run_dir = self.root / "run"
+        self.run_dir.mkdir()
         self.repo = self.root / "repo"
         self.bin_dir = self.root / "bin"
         self.argv_file = self.root / "argv"
@@ -34,6 +36,7 @@ class RunProfileTests(unittest.TestCase):
             '_SCH_RUN_MARKER="/home/sch/.sch-run-once.json"',
             '_SCH_RUN_MARKER="{}"'.format(self.marker),
         ).replace('/home/sch/.sch-workspace.json', str(self.workspace))
+        source = source.replace('/run/sch', str(self.run_dir))
         self.profile = self.root / "sch-run-profile.sh"
         self.profile.write_text(source)
 
@@ -54,7 +57,8 @@ class RunProfileTests(unittest.TestCase):
             harness.chmod(0o755)
 
     def run_profile(self, marker, extra_env=None):
-        self.marker.write_text(json.dumps(marker))
+        if marker is not None:
+            self.marker.write_text(json.dumps(marker))
         master, slave = pty.openpty()
         # Hermetic child environment: the profile script reads SCH_* variables
         # (SCH_RUN_AUTOSTARTED short-circuits the autostart entirely), and a
@@ -87,6 +91,21 @@ class RunProfileTests(unittest.TestCase):
                 process.wait()
         self.assertEqual(return_code, 0)
         self.assertFalse(self.marker.exists())
+
+    def test_raw_login_requests_bootstrap_without_autostart(self):
+        self.workspace.unlink()
+        self.run_profile(None)
+        self.assertTrue((self.run_dir / "workspace-requested").is_dir())
+        self.assertTrue(self.continued_file.exists())
+        self.assertFalse(self.argv_file.exists())
+
+    def test_build_time_login_does_not_request_bootstrap(self):
+        self.workspace.unlink()
+        subprocess.run(
+            ["bash", "--noprofile", "--norc", "-c", '. "$1"', "bash", str(self.profile)],
+            env={"PATH": os.defpath}, stdin=subprocess.DEVNULL, check=True,
+        )
+        self.assertFalse((self.run_dir / "workspace-requested").exists())
 
     def test_claude_model_is_passed_as_exact_two_element_argv(self):
         model = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
