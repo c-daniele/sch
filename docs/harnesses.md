@@ -442,7 +442,7 @@ per-file (never overwriting operator edits) by `init-workspace.sh` into
 | file                          | role                                                                                                                                                              |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AGENTS.md`                   | microVM environment brief (non-root, 8h lifetime, `/mnt/workspace` persistence, IMDS/IAM boundary, read-only `aws-mcp`). Appended to EVERY agent's system prompt. |
-| `agents/remote-interactive.md`| interactive brainstorming/requirements sessions: read-only posture (`edit: ask`, read-only bash/AWS allowed, everything else asks). Seeded `default_agent`.       |
+| `agents/remote-interactive.md`| interactive brainstorming/requirements sessions: read-only posture (`edit: ask`, `opencode_api: ask`, read-only bash/AWS allowed, everything else asks). Seeded `default_agent`.       |
 | `agents/remote-auto.md`       | unattended headless execution: never waits for input (`question` tool off), verifies + commits, force-push denied. Selected by the shim via `--agent remote-auto`. |
 
 Design properties:
