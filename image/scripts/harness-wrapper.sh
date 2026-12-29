@@ -419,6 +419,10 @@ else  # claude
 fi
 
 if [ ! -f "${READY_MARKER}" ]; then
+    # Direct commands can launch a harness without running the login profile.
+    if [ -d /run/sch ] && [ ! -f "${ACTIVE_WORKSPACE_FILE}" ]; then
+        mkdir -p /run/sch/workspace-requested
+    fi
     echo "sch: workspace initializing (harness=${HARNESS}, waiting up to ${WAIT_SECS}s)..." >&2
     i=0
     while [ "${i}" -lt "${WAIT_SECS}" ] && [ ! -f "${READY_MARKER}" ]; do

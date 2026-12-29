@@ -32,6 +32,12 @@
 # NOTE: this file is SOURCED by /etc/profile — no set -e/-u, no exit; every
 # step is best-effort and falls back to a normal shell on any failure.
 
+# A direct CommandShell can arrive before the shim listens. Keep its request
+# local to this microVM. The image build also runs a login shell, without a PTY.
+if [ -t 0 ] && [ -d /run/sch ] && [ ! -f /home/sch/.sch-workspace.json ]; then
+    mkdir -p /run/sch/workspace-requested
+fi
+
 _SCH_RUN_MARKER="/home/sch/.sch-run-once.json"
 if [ -f "${_SCH_RUN_MARKER}" ] && [ -t 0 ] && [ -z "${SCH_RUN_AUTOSTARTED:-}" ]; then
     _SCH_RUN_PARSED="$(python3 -c 'import json, re, sys, time
