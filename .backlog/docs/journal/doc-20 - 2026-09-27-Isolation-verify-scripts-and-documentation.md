@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-20
 title: '2026-09-27 Isolation: verify scripts and documentation'
 type: other
 created_date: '2026-09-27 20:47'
 updated_date: '2026-09-27 20:48'
-tags:
-  - journal
 ---
 # 2026-09-27 Isolation: verify scripts and documentation
 

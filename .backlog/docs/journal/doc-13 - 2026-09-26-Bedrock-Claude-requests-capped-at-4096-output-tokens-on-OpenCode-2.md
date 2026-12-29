@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-13
 title: 2026-09-26 Bedrock Claude requests capped at 4096 output tokens on OpenCode 2
 type: other
 created_date: '2026-09-26 18:09'
 updated_date: '2026-09-26 20:41'
-tags:
-  - journal
 ---
 # 2026-09-26 Bedrock Claude requests capped at 4096 output tokens on OpenCode 2
 

@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-21
 title: '2026-09-29 Per-user workspace isolation: live check and closure'
 type: other
 created_date: '2026-09-29 08:55'
 updated_date: '2026-09-29 08:56'
-tags:
-  - journal
 ---
 # 2026-09-29 Per-user workspace isolation: live check and closure
 

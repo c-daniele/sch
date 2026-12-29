@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-19
 title: '2026-09-27 Isolation: registry owner mapping and CLI'
 type: other
 created_date: '2026-09-27 17:11'
 updated_date: '2026-09-27 17:11'
-tags:
-  - journal
 ---
 # 2026-09-27 Isolation: registry owner mapping and CLI
 

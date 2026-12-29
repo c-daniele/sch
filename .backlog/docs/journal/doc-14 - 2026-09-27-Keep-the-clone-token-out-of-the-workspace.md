@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-14
 title: 2026-09-27 Keep the clone token out of the workspace
 type: other
 created_date: '2026-09-27 13:07'
 updated_date: '2026-09-27 13:08'
-tags:
-  - journal
 ---
 # 2026-09-27 Keep the clone token out of the workspace
 

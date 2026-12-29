@@ -1,4 +1,6 @@
 ---
+labels:
+  - journal
 id: doc-22
 title: >-
   2026-09-30 Isolation aftercare: removing a principal, watchdog rule ARN,
@@ -6,8 +8,6 @@ title: >-
 type: other
 created_date: '2026-09-30 08:18'
 updated_date: '2026-09-30 08:19'
-tags:
-  - journal
 ---
 # 2026-09-30 Isolation aftercare: removing a principal, watchdog rule ARN, minimal caller policy
 

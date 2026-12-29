@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-26
 title: 2026-12-11 Align the three runtime harnesses with the local releases
 type: other
 created_date: '2026-12-11T21:55:44Z'
 updated_date: '2026-12-11T22:07:04Z'
-tags:
-  - journal
 ---
 # 2026-12-11 Align the three runtime harnesses with the local releases
 

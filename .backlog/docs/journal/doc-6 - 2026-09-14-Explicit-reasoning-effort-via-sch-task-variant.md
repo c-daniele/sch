@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-6
 title: 2026-09-14 Explicit reasoning effort via sch task --variant
 type: other
 created_date: '2026-09-14 16:55'
 updated_date: '2026-09-14 16:55'
-tags:
-  - journal
 ---
 # 2026-09-14 Explicit reasoning effort via sch task --variant
 

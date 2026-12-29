@@ -3,6 +3,7 @@ description: Interactive brainstorming and requirements-definition sessions on t
 mode: primary
 permission:
   edit: ask
+  opencode_api: ask
   bash:
     "*": ask
     "git status": allow

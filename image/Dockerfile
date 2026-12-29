@@ -316,7 +316,7 @@ FROM ${RUNTIME_BASE} AS runtime
 # permission requests); 2.x is past it by construction, so the build asserts
 # the exact pin and the 2.x CLI surface SCH depends on instead of a floor.
 # npm package: `@opencode/cli` (the 1.x `opencode-ai` package stops at 1.18.x).
-ARG OPENCODE_VERSION=2.5.1
+ARG OPENCODE_VERSION=2.7.0
 # Claude Code (sch-multi-harness, design D10): pinned via npm-22, binary lands
 # at /usr/local/bin/claude. OQ-CLAUDE-VERSION (design Open Questions) calls for
 # a pinned @anthropic-ai/claude-code version that honors BOTH
@@ -324,11 +324,11 @@ ARG OPENCODE_VERSION=2.5.1
 # picker lineup is baked per-binary-version, and the current Anthropic aliases
 # require a recent binary — bump the pin when the aliases move.
 # No floating tags (runtime-image R5).
-ARG CLAUDE_CODE_VERSION=2.1.346
+ARG CLAUDE_CODE_VERSION=2.1.353
 
 # The Pi install below checks its CLI flags and Node requirement. Also verify
 # its on-disk session layout on upgrades: SCH resolves the JSONL for --continue.
-ARG PI_VERSION=1.9.1
+ARG PI_VERSION=1.12.0
 ARG SCH_IMAGE_VERSION=dev
 # v31: migrate-aws-api-to-managed-mcp — replaces the self-hosted
 # `awslabs.aws-api-mcp-server` (pinned 1.3.46, entering end-of-development

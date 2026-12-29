@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-18
 title: '2026-09-27 Isolation: per-principal plane stacks and deploy'
 type: other
 created_date: '2026-09-27 16:40'
 updated_date: '2026-09-27 16:40'
-tags:
-  - journal
 ---
 # 2026-09-27 Isolation: per-principal plane stacks and deploy
 

@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-27
 title: 2026-12-11 Keep operator identities out of public test evidence
 type: other
 created_date: '2026-12-11T22:10:45Z'
 updated_date: '2026-12-11T22:11:13Z'
-tags:
-  - journal
 ---
 ## Problem
 

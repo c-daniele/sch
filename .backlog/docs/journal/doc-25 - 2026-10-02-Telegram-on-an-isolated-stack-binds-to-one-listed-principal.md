@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-25
 title: 2026-10-02 Telegram on an isolated stack binds to one listed principal
 type: other
 created_date: '2026-10-02 16:21'
 updated_date: '2026-10-02 16:24'
-tags:
-  - journal
 ---
 # 2026-10-02 Telegram on an isolated stack binds to one listed principal
 

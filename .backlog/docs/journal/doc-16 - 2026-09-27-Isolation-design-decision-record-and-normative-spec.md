@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-16
 title: '2026-09-27 Isolation design: decision record and normative spec'
 type: other
 created_date: '2026-09-27 15:25'
 updated_date: '2026-09-27 15:25'
-tags:
-  - journal
 ---
 # 2026-09-27 Isolation design: decision record and normative spec
 

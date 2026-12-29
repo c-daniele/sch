@@ -1,11 +1,11 @@
 ---
+labels:
+  - journal
 id: doc-8
 title: 2026-09-16 Preserve authenticated OpenCode model on headless continue
 type: other
 created_date: '2026-09-16 10:16'
 updated_date: '2026-09-16 10:16'
-tags:
-  - journal
 ---
 # 2026-09-16 Preserve authenticated OpenCode model on headless continue
 
